@@ -52,12 +52,13 @@ To circle something, give the oval `around`: the target's box `[x, y, width, hei
 
 ## blur: hide private data
 
-`mode`: `pixelate` (default, a mosaic whose block size grows with `size`) or `erase` (paints the area over with the colours along its border; best for text on a flat background). Cover the whole text with a few pixels to spare. A blur always reads the original pixels and is drawn first, under every other annotation.
+`mode`: `gaussian` (default, a smooth Gaussian blur whose radius grows with `size`, clamped to `rect` so adjacent UI does not bleed in), `pixelate` (a mosaic whose block size grows with `size`), or `erase` (paints the area over with the colours along its border; best for text on a flat background). Cover the whole text with a few pixels to spare. A blur always reads the original pixels and is drawn first, under every other annotation.
 
 ```json
 {"annotations": [
   {"type": "blur", "rect": [100, 80, 300, 40]},
-  {"type": "blur", "rect": [100, 160, 300, 40], "mode": "erase"}
+  {"type": "blur", "rect": [100, 160, 300, 40], "mode": "pixelate"},
+  {"type": "blur", "rect": [100, 240, 300, 40], "mode": "erase"}
 ]}
 ```
 

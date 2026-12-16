@@ -313,9 +313,23 @@ fn golden_blur_pixelate() {
         "blur-pixelate",
         common::screen(600, 400),
         r#"{"annotations": [
-            {"type": "blur", "seed": 3, "rect": [20, 40, 270, 200]},
-            {"type": "blur", "seed": 3, "size": 5, "rect": [330, 60, 240, 130]},
-            {"type": "blur", "seed": 3, "size": 0, "rect": [40, 290, 520, 60]}
+            {"type": "blur", "mode": "pixelate", "seed": 3, "rect": [20, 40, 270, 200]},
+            {"type": "blur", "mode": "pixelate", "seed": 3, "size": 5, "rect": [330, 60, 240, 130]},
+            {"type": "blur", "mode": "pixelate", "seed": 3, "size": 0, "rect": [40, 290, 520, 60]}
+        ]}"#,
+    );
+}
+
+#[test]
+fn golden_blur_gaussian() {
+    // Default, strong and light blur across the words and coloured bands.
+    check_on(
+        "blur-gaussian",
+        common::screen(600, 400),
+        r#"{"annotations": [
+            {"type": "blur", "rect": [20, 40, 270, 200]},
+            {"type": "blur", "mode": "gaussian", "size": 5, "rect": [330, 60, 240, 130]},
+            {"type": "blur", "mode": "gaussian", "size": 0, "rect": [40, 290, 520, 60]}
         ]}"#,
     );
 }

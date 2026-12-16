@@ -1,6 +1,6 @@
 //! The blur tool: the rect, cut to the image, painted over with a mosaic of mean colours
-//! (`pixelate`) or with ramps between its border pixels (`erase`). Both read the original
-//! image only, its bytes as they are, never other annotations.
+//! (`pixelate`), ramps between its border pixels (`erase`) or a smooth blur (`gaussian`).
+//! All modes read the original image only, its bytes as they are, never other annotations.
 //!
 //! Every mosaic draw comes from one [`Rng`] stream seeded by the blur's `seed`: the
 //! partition's, then one per block. A unit draw `U` is [`Rng::next_unit`], drawn again while
@@ -18,9 +18,8 @@ pub type Block = (u32, u32, u32, u32);
 /// A y-up rect `(x, y, w, h)` in whole pixels, `(x, y)` its bottom-left corner.
 pub type UpRect = (f64, f64, f64, f64);
 
-/// Draws `b` on the main surface: the part of its rect inside the image replaced by the
-/// pixelated or erased original. A rect that only touches the image has no such part and
-/// draws nothing.
+/// Replaces the part of `b` inside the image with the blurred original on the main surface.
+/// A rect that only touches the image draws nothing.
 pub fn draw(c: &mut Canvas, b: &ResolvedBlur) {
     let Some(rect) = clip(c, b.rect) else {
         return;
@@ -28,6 +27,7 @@ pub fn draw(c: &mut Canvas, b: &ResolvedBlur) {
     let rgba = match b.mode {
         BlurMode::Pixelate => pixelate(c, rect, b.size, &mut Rng::new(b.seed)),
         BlurMode::Erase => erase(c, rect),
+        BlurMode::Gaussian => gaussian(c, rect, b.size),
     };
     let (x0, y0, width, height) = rect;
     let corner = |v: f64| i32::try_from(int(v)).unwrap_or(i32::MAX);
@@ -169,6 +169,115 @@ fn mean(c: &Canvas, x0: f64, y0: f64, (bx, by, bw, bh): Block) -> [u8; 3] {
     }
     let count = u64::from(bw) * u64::from(bh);
     sum.map(|total| u8::try_from(total / count).expect("a mean of bytes is a byte"))
+}
+
+/// Gaussian standard deviation in pt at each size.
+const SIGMA_PT: [f64; 8] = [2.0, 4.0, 6.0, 9.0, 13.0, 18.0, 25.0, 35.0];
+
+/// The target standard deviation in px for a Gaussian blur.
+#[must_use]
+pub fn sigma_px(size: u8, dpr: f64) -> f64 {
+    SIGMA_PT[usize::from(size.min(7))] * dpr
+}
+
+/// Three odd box widths in px whose combined variance approximates `sigma` squared.
+/// Kovesi's method chooses how many boxes take the smaller of two adjacent odd widths.
+#[must_use]
+pub fn box_widths(sigma: f64) -> [u32; 3] {
+    if !sigma.is_finite() || sigma <= 0.0 {
+        return [1; 3];
+    }
+    let ideal = (4.0 * sigma * sigma + 1.0).sqrt();
+    let lower = int(ideal.floor()).saturating_sub(1) | 1;
+    let w = f64::from(lower);
+    let count = (12.0 * sigma * sigma - 3.0 * w * w - 12.0 * w - 9.0) / (-4.0 * w - 4.0);
+    let mut widths = [lower; 3];
+    widths[int(count.round().clamp(0.0, 3.0)) as usize..].fill(lower.saturating_add(2));
+    widths
+}
+
+/// The y-up `rect` (whole pixels, at least 1 × 1) blurred by three separable boxes.
+/// Each box repeats the rect's edge pixels. Returns opaque RGBA, rows top-down.
+#[must_use]
+pub fn gaussian(c: &Canvas, rect: UpRect, size: u8) -> Vec<u8> {
+    let (x0, y0, width, height) = rect;
+    let (cols, rows) = (int(width), int(height));
+    let mut pixels = Vec::with_capacity(cols as usize * rows as usize);
+    // Sample top-down and retain eight fractional bits between all six averages.
+    for row in (0..rows).rev() {
+        for col in 0..cols {
+            let rgb = c.sample(x0 + f64::from(col), y0 + f64::from(row) + 1.0);
+            pixels.push(rgb.map(|v| u16::from(v) << 8));
+        }
+    }
+
+    let widths = box_widths(sigma_px(size, c.dpr));
+    if widths[2] > 1 {
+        let cols = cols as usize;
+        let mut horizontal = vec![[0; 3]; pixels.len()];
+        let mut sums = vec![[0_u64; 3]; cols];
+        for w in widths {
+            if w <= 1 {
+                continue;
+            }
+            for (src, dst) in pixels
+                .chunks_exact(cols)
+                .zip(horizontal.chunks_exact_mut(cols))
+            {
+                box_blur(src, dst, &mut [[0; 3]], w);
+            }
+            box_blur(&horizontal, &mut pixels, &mut sums, w);
+        }
+    }
+
+    let mut rgba = Vec::with_capacity(pixels.len() * 4);
+    for pixel in pixels {
+        let [r, g, b] = pixel.map(|v| ((u32::from(v) + 128) >> 8).min(255) as u8);
+        rgba.extend([r, g, b, 255]);
+    }
+    rgba
+}
+
+/// Slides one box per lane along `src`. A horizontal scan has a single lane; a vertical
+/// scan processes all columns together, so both read and write consecutive pixels.
+fn box_blur(src: &[[u16; 3]], dst: &mut [[u16; 3]], sums: &mut [[u64; 3]], width: u32) {
+    let lanes = sums.len();
+    let last = src.len() / lanes - 1;
+    let radius = (width / 2) as usize;
+    let width = u64::from(width);
+    let line = |i: usize| &src[i * lanes..][..lanes];
+
+    // Initialise the first window in at most one scan, even when the radius exceeds
+    // the entire side. Count the repeated edge pixels by multiplication.
+    let extra = radius.saturating_sub(last) as u64;
+    for (lane, sum) in sums.iter_mut().enumerate() {
+        *sum = std::array::from_fn(|k| {
+            u64::from(src[lane][k]) * (width / 2 + 1) + u64::from(line(last)[lane][k]) * extra
+        });
+    }
+    for i in 1..=radius.min(last) {
+        for (sum, pixel) in sums.iter_mut().zip(line(i)) {
+            for k in 0..3 {
+                sum[k] += u64::from(pixel[k]);
+            }
+        }
+    }
+
+    for (i, out) in dst.chunks_exact_mut(lanes).enumerate() {
+        let leaving = line(i.saturating_sub(radius));
+        let entering = line((i + radius + 1).min(last));
+        for (lane, sum) in sums.iter_mut().enumerate() {
+            #[expect(
+                clippy::cast_possible_truncation,
+                reason = "a rounded mean of u16 channels fits in u16"
+            )]
+            let mean = sum.map(|v| ((v + width / 2) / width) as u16);
+            out[lane] = mean;
+            for k in 0..3 {
+                sum[k] = sum[k] - u64::from(leaving[lane][k]) + u64::from(entering[lane][k]);
+            }
+        }
+    }
 }
 
 /// The y-up `rect` (whole pixels, at least 1 × 1) erased: each row a 1-px linear ramp between
@@ -607,26 +716,136 @@ mod tests {
     }
 
     #[test]
-    fn blur_samples_the_original_under_other_blurs() {
-        // An erase over a mosaic ramps between the original's border pixels, not the mosaic's.
-        let mosaic = blur(BlurMode::Pixelate, [0.0, 0.0, 60.0, 60.0], 1);
-        let eraser = blur(BlurMode::Erase, [30.0, 30.0, 50.0, 50.0], 1);
-        let mut both = canvas(100, 100, texture);
-        draw(&mut both, &mosaic);
-        draw(&mut both, &eraser);
-        let mut alone = canvas(100, 100, texture);
-        draw(&mut alone, &eraser);
-        let (both, alone) = (rows(both), rows(alone));
-        for y in 30..80 {
-            assert_eq!(both[y][30..80], alone[y][30..80], "row {y}");
+    fn gaussian_box_widths() {
+        for (sigma, expected) in [
+            (f64::NAN, [1, 1, 1]),
+            (f64::INFINITY, [1, 1, 1]),
+            (-1.0, [1, 1, 1]),
+            (0.0, [1, 1, 1]),
+            (1.0, [1, 1, 3]),
+            (2.0, [3, 3, 5]),
+            (6.0, [11, 11, 13]),
+            (12.0, [23, 23, 25]),
+            (70.0, [139, 139, 141]),
+        ] {
+            assert_eq!(box_widths(sigma), expected, "sigma {sigma}");
         }
-        assert_ne!(both[10][..30], alone[10][..30], "the mosaic is drawn");
+
+        // Each independent box contributes (w^2 - 1) / 12 to the variance.
+        let mut previous = 0;
+        for size in 0..=7 {
+            let widths = box_widths(sigma_px(size, 2.0));
+            let variance_x12 = widths.iter().map(|w| w * w - 1).sum::<u32>();
+            assert!(variance_x12 > previous, "size {size}");
+            previous = variance_x12;
+        }
+    }
+
+    #[test]
+    fn gaussian_preserves_uniform_color() {
+        for v in [0, 1, 127, 128, 254, 255] {
+            let rgb = [v, 255 - v, v];
+            let c = canvas(7, 5, |_, _| rgb);
+            let expected = opaque(rgb).repeat(35);
+            for size in 0..=7 {
+                let out = gaussian(&c, (0.0, 0.0, 7.0, 5.0), size);
+                assert_eq!(out, expected, "size {size}, value {v}");
+            }
+        }
+    }
+
+    #[test]
+    fn gaussian_clamps_to_rect_and_ignores_outside_pixels() {
+        let source = |x, y| {
+            if (2..9).contains(&x) && (3..8).contains(&y) {
+                WHITE
+            } else {
+                BLACK
+            }
+        };
+        let mut c = canvas(12, 9, source);
+        draw(&mut c, &blur(BlurMode::Gaussian, [2.0, 1.0, 7.0, 5.0], 1));
+        assert_eq!(rows(c), rows(canvas(12, 9, source)));
+    }
+
+    #[test]
+    fn gaussian_strength_grows_with_size_and_dpr() {
+        // A narrow white stripe on black spreads out as its peak falls.
+        let mut c = canvas(
+            513,
+            1,
+            |x, _| if x.abs_diff(256) <= 2 { WHITE } else { BLACK },
+        );
+        let (mut peak, mut spread) = (255, 5);
+        for (size, dpr) in [(0, 1.0), (2, 1.0), (2, 2.0), (5, 2.0), (7, 2.0)] {
+            c.dpr = dpr;
+            let out = gaussian(&c, (0.0, 0.0, 513.0, 1.0), size);
+            let center = out[256 * 4];
+            let lit = out.as_chunks::<4>().0.iter().filter(|p| p[0] > 0).count();
+            assert!(center < peak && lit > spread, "size {size}, dpr {dpr}");
+            (peak, spread) = (center, lit);
+        }
+    }
+
+    #[test]
+    fn gaussian_is_symmetric_and_ignores_seed() {
+        let run = |seed| {
+            let mut c = canvas(61, 51, |x, y| {
+                if x.abs_diff(30) <= 3 && y.abs_diff(25) <= 5 {
+                    MAGENTA
+                } else {
+                    BLACK
+                }
+            });
+            draw(
+                &mut c,
+                &blur(BlurMode::Gaussian, [0.0, 0.0, 61.0, 51.0], seed),
+            );
+            rows(c)
+        };
+        let out = run(1);
+        assert_eq!(out, run(42));
+        assert!((1..255).contains(&out[25][30][0]));
+        for (top, bottom) in out.iter().zip(out.iter().rev()) {
+            assert_eq!(top, bottom);
+            assert!(top.iter().eq(top.iter().rev()));
+        }
+    }
+
+    #[test]
+    fn gaussian_radius_can_exceed_both_sides() {
+        // At dpr 2 even the narrower box has radius 69. The light end stays at the
+        // left in a row and at the top in a column, despite the y-up source coordinates.
+        let row = canvas(40, 1, |x, _| if x < 20 { WHITE } else { BLACK });
+        let col = canvas(1, 40, |_, y| if y >= 20 { WHITE } else { BLACK });
+        let horizontal = gaussian(&row, (0.0, 0.0, 40.0, 1.0), 7);
+        let vertical = gaussian(&col, (0.0, 0.0, 1.0, 40.0), 7);
+        assert_eq!(horizontal, vertical);
+        assert!(horizontal[0] > horizontal[39 * 4]);
+        assert!(horizontal[0] < 255 && horizontal[39 * 4] > 0);
+    }
+
+    #[test]
+    fn blur_samples_the_original_under_other_blurs() {
+        let mosaic = blur(BlurMode::Pixelate, [0.0, 0.0, 60.0, 60.0], 1);
+        for mode in [BlurMode::Erase, BlurMode::Gaussian] {
+            let overlay = blur(mode, [30.0, 30.0, 50.0, 50.0], 1);
+            let mut both = canvas(100, 100, texture);
+            draw(&mut both, &mosaic);
+            draw(&mut both, &overlay);
+            let mut alone = canvas(100, 100, texture);
+            draw(&mut alone, &overlay);
+            let (both, alone) = (rows(both), rows(alone));
+            for y in 30..80 {
+                assert_eq!(both[y][30..80], alone[y][30..80], "{mode:?}, row {y}");
+            }
+            assert_ne!(both[10][..30], alone[10][..30], "the mosaic is drawn");
+        }
     }
 
     #[test]
     fn one_pixel_image_is_left_as_it_is() {
-        // A 1 × 1 image is one block of its own colour, and its own ramp.
-        for mode in [BlurMode::Pixelate, BlurMode::Erase] {
+        for mode in [BlurMode::Pixelate, BlurMode::Erase, BlurMode::Gaussian] {
             let mut c = canvas(1, 1, |_, _| [10, 20, 30]);
             draw(&mut c, &blur(mode, [0.0, 0.0, 1.0, 1.0], 1));
             assert_eq!(rows(c), [[[10, 20, 30]]], "{mode:?}");
@@ -635,8 +854,7 @@ mod tests {
 
     #[test]
     fn skips_rects_that_only_touch_the_image() {
-        // Resolve passes such a rect on as partly outside, but none of it is inside the
-        // image: neither mode may paint a 1-px strip along the edge it touches (y down).
+        // No mode may paint a 1-px strip along the edge the rect touches (y down).
         let untouched = rows(canvas(40, 30, texture));
         let mut changed = Vec::new();
         for (edge, rect) in [
@@ -645,7 +863,7 @@ mod tests {
             ("right", [40.0, 10.0, 10.0, 10.0]),
             ("bottom", [10.0, 30.0, 10.0, 10.0]),
         ] {
-            for mode in [BlurMode::Pixelate, BlurMode::Erase] {
+            for mode in [BlurMode::Pixelate, BlurMode::Erase, BlurMode::Gaussian] {
                 let mut c = canvas(40, 30, texture);
                 draw(&mut c, &blur(mode, rect, 1));
                 if rows(c) != untouched {

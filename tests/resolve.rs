@@ -295,7 +295,7 @@ fn defaults() {
     );
     assert_eq!((rect.color, rect.size, rect.fill), (RED, 2, Fill::Sketch));
     assert_eq!((oval.color, oval.size, oval.fill), (RED, 2, Fill::Sketch));
-    assert_eq!((blur.size, blur.mode), (2, BlurMode::Pixelate));
+    assert_eq!((blur.size, blur.mode), (2, BlurMode::Gaussian));
     assert_eq!(
         (highlight.color, highlight.size, highlight.cap),
         (YELLOW, 2, 3)
@@ -696,6 +696,34 @@ fn fully_outside_is_skipped_with_warning() {
     );
     assert_eq!(ids(&r), ["line-2"]);
     assert_eq!(warned_ids(&r), ["rect-1", "line-1", "counter-1"]);
+}
+
+#[test]
+fn blur_mode_defaults_to_gaussian_and_round_trips_pixelate() {
+    let r = resolve_json(
+        r#"{"annotations": [
+            {"type": "blur", "rect": [10, 10, 60, 30], "mode": "gaussian", "size": 5, "seed": 99},
+            {"type": "blur", "rect": [10, 50, 60, 30]},
+            {"type": "blur", "rect": [10, 80, 60, 20], "mode": "pixelate", "size": 3, "seed": 42}
+        ]}"#,
+        100,
+        100,
+    );
+    let [
+        Resolved::Blur(gaussian),
+        Resolved::Blur(default),
+        Resolved::Blur(pixelate),
+    ] = r.items.as_slice()
+    else {
+        panic!("{:?}", r.items);
+    };
+    assert_eq!(gaussian.mode, BlurMode::Gaussian);
+    assert_eq!((gaussian.size, gaussian.seed), (5, 99));
+    assert_eq!(default.mode, BlurMode::Gaussian);
+    assert_eq!(pixelate.mode, BlurMode::Pixelate);
+    assert_eq!((pixelate.size, pixelate.seed), (3, 42));
+    let json = serde_json::to_string(&r.to_spec()).unwrap();
+    assert_eq!(resolve_json(&json, 100, 100).items, r.items);
 }
 
 #[test]

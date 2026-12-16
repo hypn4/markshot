@@ -207,14 +207,15 @@ pub enum Fill {
 pub struct BlurSpec {
     /// Unique name. Default `blur-<n>`.
     pub id: Option<String>,
-    /// Pixelation block size step, 0 to 7. Default 2.
+    /// Pixelation block size or Gaussian blur strength, 0 to 7. Default 2. Ignored by `erase`.
     pub size: Option<u8>,
-    /// Seed of the pixelation blocks, 0 to 2^53 − 1. Default: derived from `id`.
+    /// Seed of the pixelation blocks, 0 to 2^53 - 1. Default: derived from `id`.
+    /// Ignored by `erase` and `gaussian`.
     pub seed: Option<u64>,
     /// `[x, y, width, height]`.
     #[schemars(required)]
     pub rect: Option<Rect>,
-    /// Default `pixelate`.
+    /// Default `gaussian`.
     pub mode: Option<BlurMode>,
 }
 
@@ -222,10 +223,12 @@ pub struct BlurSpec {
 #[serde(rename_all = "snake_case")]
 pub enum BlurMode {
     /// Mosaic blocks.
-    #[default]
     Pixelate,
     /// Paints over the area with the colors along its border.
     Erase,
+    /// Approximates a Gaussian blur using only pixels inside the rectangle.
+    #[default]
+    Gaussian,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]

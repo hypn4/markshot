@@ -54,7 +54,7 @@ Nine annotation types, all in one spec:
 | `arrow` | An arrow from `from` to `to` | `style`: `shaped`, `sketch` (hand-drawn), `line`, `double`; `via` curves it |
 | `rect` | A frame around `rect` | `fill`: `sketch`, `outline`, `semi`, `solid`; `"spotlight": true` dims everything else |
 | `oval` | A rounded frame around `rect` | `around`, instead of `rect`, takes the target's box; omit `size` to let the line thin down to fit |
-| `blur` | Hides `rect` | `mode`: `pixelate` or `erase` (repaints flat backgrounds) |
+| `blur` | Hides `rect` | `mode`: `gaussian`, `pixelate` or `erase` (repaints flat backgrounds) |
 | `highlight` | A highlighter stroke | Blends by the brightness of what is under it |
 | `spotlight` | Dims everything but `rect` | `shape`: `rect` or `oval`; strength set by the top-level `spotlight_dim` |
 | `counter` | A numbered badge | `style`: `bubble`, `pin`, `circle`; `"angle": "auto"` finds a free side; `"ring": true` adds a white ring; `size` 0 to 7 |
