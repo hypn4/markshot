@@ -15,7 +15,7 @@ The skill keeps the portable name `annotating-screenshots`. Agents discover its 
 
 Goals:
 
-- Eight tools: arrow, rect, oval, blur (pixelate or erase), highlight, spotlight, counter and line.
+- Eight tools: arrow, rect, oval, blur (gaussian, pixelate or erase), highlight, spotlight, counter and line.
 - Annotations that suit screenshots: thicknesses in points scaled to the screenshot's pixel density, hand-drawn styles, a highlighter that adapts to the background, badges whose digits stay legible.
 - A PNG and a spec in; a PNG and the resolved spec out.
 - Deterministic output: the same input, spec and binary give the same PNG bytes on every supported platform.
@@ -79,7 +79,7 @@ Every annotation has `type`, `id`, `color` and `size`; arrow, rect, oval and blu
 | `variant` (0–3) | arrow | 0 |
 | `fill` | rect, oval | `sketch` |
 | `fill_alpha` (0.1–1) | rect, oval | 0.4 for `semi`, 1 for `solid` |
-| `mode` | blur | `pixelate` |
+| `mode` | blur | `gaussian` |
 | `cap` (0–3) | highlight | 3 |
 | `shape` | spotlight | `rect` |
 | `angle` | counter | 135 (down-left) |
@@ -101,6 +101,7 @@ Seeds come from ids rather than the clock so that one input always gives one out
 | rect, oval and line stroke | 1 | 2 | 3 | 4 | 6 | 8 | 11 | 15 |
 | `sketch`, `line` and `double` arrow stroke | 1 | 2 | 3 | 4 | 6 | 10 | 14 | 20 |
 | `shaped` arrow outline scale | 0.33 | 0.5 | 0.7 | 0.9 | 1.1 | 1.4 | 2.0 | 2.8 |
+| gaussian blur sigma | 2 | 4 | 6 | 9 | 13 | 18 | 25 | 35 |
 | highlight width | 14 | 20 | 28 | 38 | 54 | 76 | 108 | 154 |
 | spotlight border | 0 | 2 | 3 | 4 | 6 | 8 | 11 | 15 |
 | counter diameter | 22 | 28 | 36 | 48 | 64 | 84 | 112 | 150 |
@@ -108,7 +109,7 @@ Seeds come from ids rather than the clock so that one input always gives one out
 
 - **arrow** points from `from` (tail) to `to` (tip). `style` is `shaped` (a filled arrow with a tapered shaft, one of four bundled outlines picked by `variant`), `sketch` (hand-drawn, seeded), `line` (a stroke with an arrowhead) or `double` (arrowheads at both ends). `via` bends it along the circle through the tail, `via` and the tip; a strongly bent `shaped` arrow overshoots `to` slightly. Shaft and head are filled one after the other in the opaque colour, which looks the same as filling their union.
 - **rect** and **oval** frame `rect`. `fill` is `sketch` (a hand-drawn border), `outline`, `semi` (the border over a fill at `fill_alpha`) or `solid`. A shape whose shorter side is 40 px or less gets a plain border even with `sketch`. The border width is at most a tenth of the shorter side. A rect has slightly rounded corners; an oval is a squircle through the midpoints of the rect's sides, fuller than an ellipse, whose ends stay round when it is stretched. An oval may give `around`, the box of the thing it circles, instead of `rect`; markshot then picks the `rect` itself. Each vertical padding in whole px from half the line width to the box's height plus six line widths (at most 24, evenly spaced, on a huge box), split evenly above and below or moved up or down by a quarter, a half or three quarters of it, gets the least horizontal padding whose actual centre line, hand-drawn or not, clears the box by half the line width (a quarter more for a hand-drawn line) plus 1.5 px for the line's anti-aliased edge. Of those, the cheapest oval wins. Its line is checked every pixel against a map of the distance to the nearest ink, ink being a pixel outside the box whose luma differs from the region's median by over 0.15: a point that brings the line within 3 px of ink costs 1, and each stretch that does so 40 more; a point outside the image or crop costs 10 and one inside another annotation's bounds 5; and every `2 * dpr` px sample of ink inside the oval but outside the box costs 1, so the oval avoids circling neighbouring text. Ties go to the smaller oval. When the spec gives no `seed`, the oval's own seed and the next seven are tried in turn, since the hand-drawn wobble decides whether it fits a tight gap; when it gives no `size`, each size from the default down to 0 is tried in turn, thicker first, since a thinner line needs less room. The first size and seed whose line keeps clear of everything (cost 0) win; if none does, the cheapest wins and the oval gets a warning. The resolved spec gives the chosen `rect`, `size` and `seed`. `"spotlight": true` also dims everything outside the frame, as a spotlight does, with the hole cut along the frame's own centre line: the hand-drawn line when there is one. A hand-drawn oval with `spotlight` turns 1.02 to 1.04 times instead of 0.98 to 1.04, so its spiral always runs past its start and the hole has no gap; the hole closes with a straight line between the spiral's ends. The dimming therefore ends under the border instead of beside it. The resolved spec lists `spotlight` only when it is true.
-- **blur** hides `rect`. `pixelate` paints a mosaic of mean colours over a seeded random partition into blocks `s` to `3s` px a side, where `s = max(2, round(min(round(min(w, h) / 6), 5 * dpr) * 1.35^size))`; `erase` fills the area with ramps between the colours along its border, which suits text on a flat background.
+- **blur** hides `rect`. `gaussian` (the default) approximates a Gaussian blur of sigma `sigma_pt * dpr` px with three separable box-blur passes (Kovesi odd widths, O(1) per pixel in fixed-point integers). It samples only the original raw RGB bytes inside `rect`, clamping at the edges so nearby UI does not bleed in, and ignores `seed`. `pixelate` paints a mosaic of mean colours over a seeded random partition into blocks `s` to `3s` px a side, where `s = max(2, round(min(round(min(w, h) / 6), 5 * dpr) * 1.35^size))`; `erase` fills the area with ramps between the colours along its border, which suits text on a flat background.
 - **highlight** draws a marker stroke from `from` to `to` or through `points`; a single point draws a dot. `cap` picks the ends: 0 round, 1 flat round, 2 notched, 3 double lobe. The blend follows the luminance of the image under the stroke: above 0.66 the colour is multiplied as it is; above 0.33 its fully saturated version is laid over at α 0.25; at 0.33 or below that is screened at α 0.33. Grey, white and black therefore come out navy on mid and dark backgrounds.
 - **spotlight** leaves `rect` undimmed and dims the rest under one black curtain at `spotlight_dim`, kept as 8-bit alpha (the default 0.214 is 55/255). `shape` is `rect` (rounded) or `oval` (the squircle); overlapping holes merge. `size` is the border width, 0 for none. The borders are drawn with the other annotations, in spec order.
 - **counter** draws a numbered badge: `bubble` (rounded tail), `pin` (pointed tail) or `circle` (no tail). `at` is the point the tail marks, and the centre sits 1.65 radii from it on the far side (a `circle` is centred on `at`); `center` places the badge directly. `angle` is the tail's direction.
