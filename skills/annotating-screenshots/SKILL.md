@@ -1,10 +1,10 @@
 ---
 name: annotating-screenshots
-description: Use when the user wants markshot CLI annotations on a screenshot or PNG (arrows, boxes, ovals, private-data blur, erase or redaction, highlights, spotlights, numbered counters or badges, text labels or lines), or edits to earlier annotations, even without naming markshot. Annotation tasks only, not installation-only help or image-format conversion.
-compatibility: Requires the markshot CLI 0.5.0 or later (macOS, Linux or Windows) on PATH, a POSIX-style shell for the examples, and the ability to view PNG images.
+description: Use when the user wants markshot CLI annotations on a screenshot or PNG (arrows, boxes, ovals, private-data blur, erase or redaction, highlights, spotlights, numbered counters or badges, text labels or lines), edits to earlier annotations, or to capture a screen region for annotation, even without naming markshot. Not for installation-only help or image-format conversion.
+compatibility: Requires the markshot CLI on PATH (0.5.0 or later for PNG annotation, 0.6.0 or later for optional capture), macOS, Linux or Windows, a POSIX-style shell for the examples, and the ability to view PNG images.
 metadata:
   cli: markshot
-  version: "1.8"
+  version: "1.9"
 ---
 
 # Annotating screenshots
@@ -17,7 +17,9 @@ markshot grid   <in.png> -o <grid.png> [--step N] [--region X,Y,W,H]
 markshot schema        # every spec field, its range and default
 ```
 
-If `markshot` is not on PATH, ask the user where it is installed, or offer to install it (https://github.com/hypn4/markshot#how-do-i-install-it); don't draw the annotations some other way. `markshot --version` must print 0.5.0 or later.
+If `markshot` is not on PATH, ask the user where it is installed, or offer to install it (https://github.com/hypn4/markshot#how-do-i-install-it); don't draw the annotations some other way. Check `markshot --version`: 0.5.0 suffices for PNG annotation.
+
+Prefer the supplied PNG. If none is available, ask for one rather than taking a screenshot on your own. Only for an explicitly authorized fresh capture, read [references/capture.md](references/capture.md) first. Capture requires CLI 0.6.0 or later and is in development.
 
 ## Workflow
 
