@@ -1,6 +1,6 @@
 # Capture a region for annotation
 
-Prefer a supplied PNG. Capture is in development for CLI 0.6.0; CLI 0.5.0 suffices for [PNG annotation](../SKILL.md). Never capture a private screen automatically. Get explicit authorization for the display and area, including any repeat. OS permission is not user consent. A whole display may be in memory, but only selected pixels reach disk.
+Prefer a supplied PNG. Capture requires CLI 0.6.0 or later; CLI 0.5.0 suffices for [PNG annotation](../SKILL.md). Never capture a private screen automatically. Get explicit authorization for the display and area, including any repeat. OS permission is not user consent. A whole display may be in memory, but only selected pixels reach disk.
 
 ## Choose one unattended mode
 
