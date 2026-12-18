@@ -54,23 +54,29 @@ enum Cmd {
     /// Print the JSON schema of the annotation spec.
     Schema,
     /// Capture a rectangle on one display as a PNG and print its location as JSON.
+    #[command(group(clap::ArgGroup::new("mode")
+        .required(true)
+        .args(["region", "repeat", "interactive"])))]
     Capture {
         /// Where to write the PNG. The file must not already exist.
         #[arg(short, long)]
         out: PathBuf,
-        /// Capture this rectangle in frame pixels instead of dragging an area.
+        /// Capture this rectangle in frame pixels without opening the selector.
         #[arg(long, value_name = "X,Y,W,H", value_parser = parse_capture_region)]
         region: Option<[u32; 4]>,
         /// Capture fresh pixels from the last successful area. Not supported on Linux.
-        #[arg(long, conflicts_with_all = ["region", "display"])]
+        #[arg(long, conflicts_with = "display")]
         repeat: bool,
+        /// Open the drag selector (human use only). May prompt for permission.
+        #[arg(long)]
+        interactive: bool,
         /// Select a display by number, starting at 1 for the primary display. Not supported on Linux.
         #[arg(long, value_name = "N", value_parser = clap::value_parser!(u32).range(1..))]
         display: Option<u32>,
-        /// Allow the desktop portal to ask which monitor to use for `--region`.
+        /// Let the portal ask which monitor to use for `--region` (human use only).
         #[cfg_attr(
             target_os = "linux",
-            arg(long, requires = "region", conflicts_with_all = ["display", "repeat"])
+            arg(long, requires = "region", conflicts_with_all = ["display", "repeat", "interactive"])
         )]
         #[cfg_attr(not(target_os = "linux"), arg(skip))]
         allow_prompt: bool,
@@ -133,15 +139,15 @@ fn run(cmd: &Cmd) -> Result<(), Error> {
             out,
             region,
             repeat,
+            interactive,
             display,
             allow_prompt,
         } => {
-            let mode = if *repeat {
-                capture::Mode::Repeat
-            } else if let Some(region) = region {
-                capture::Mode::Region(*region)
-            } else {
-                capture::Mode::Drag
+            let mode = match (region, *repeat, *interactive) {
+                (Some(region), false, false) => capture::Mode::Region(*region),
+                (None, true, false) => capture::Mode::Repeat,
+                (None, false, true) => capture::Mode::Drag,
+                _ => unreachable!("clap requires exactly one capture mode"),
             };
             let req = capture::Request {
                 mode,

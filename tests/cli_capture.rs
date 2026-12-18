@@ -22,6 +22,28 @@ fn capture(profile: &Path) -> Command {
     cmd
 }
 
+#[cfg(target_os = "macos")]
+#[test]
+#[ignore = "requires MARKSHOT_LIVE_ESCAPE=1 and authorized live macOS display 1; press Escape before clicking"]
+fn escape_cancels_before_first_click() {
+    assert_eq!(std::env::var("MARKSHOT_LIVE_ESCAPE").as_deref(), Ok("1"));
+    let profile = tempfile::tempdir().unwrap();
+    capture(profile.path())
+        .args(["--interactive", "--display", "1", "-o", "shot.png"])
+        .timeout(std::time::Duration::from_secs(30))
+        .assert()
+        .code(1)
+        .stdout("")
+        .stderr("error: capture: cancelled\n");
+    assert!(!profile.path().join("shot.png").exists());
+    assert!(
+        !profile
+            .path()
+            .join("Library/Application Support/markshot/capture.json")
+            .exists()
+    );
+}
+
 #[test]
 fn collision_before_consent() {
     let profile = tempfile::tempdir().unwrap();
@@ -30,7 +52,8 @@ fn collision_before_consent() {
     // Repeat has no saved state and Linux has no bus. The same output error
     // must win in every mode, not just any failure from a later stage.
     for args in [
-        "",
+        "--interactive",
+        "--interactive --display 1",
         "--region 0,0,1,1 --display 1",
         "--repeat",
         #[cfg(target_os = "linux")]
@@ -74,6 +97,8 @@ fn malformed_requests_print_usage() {
     fs::write(profile.path().join("shot.png"), b"original").unwrap();
     for args in [
         "",
+        "-o shot.png",
+        "-o shot.png --display 1",
         "-o shot.png --region",
         "-o shot.png --region 0,1,2",
         "-o shot.png --region 0,0,1,1,2",
@@ -84,11 +109,14 @@ fn malformed_requests_print_usage() {
         "-o shot.png --region 4294967296,0,1,1",
         "-o shot.png --region 4294967295,0,1,1",
         "-o shot.png --region 0,1,1,4294967295",
-        "-o shot.png --display 0",
-        "-o shot.png --display 4294967296",
+        "-o shot.png --interactive --display 0",
+        "-o shot.png --interactive --display 4294967296",
         "-o shot.png --repeat --display 1",
         "-o shot.png --repeat --region 0,0,1,1",
+        "-o shot.png --interactive --region 0,0,1,1",
+        "-o shot.png --interactive --repeat",
         "-o shot.png --allow-prompt",
+        "-o shot.png --allow-prompt --interactive",
         "-o shot.png --allow-prompt --repeat",
         "-o shot.png --allow-prompt --region 0,0,1,1 --display 1",
         #[cfg(not(target_os = "linux"))]
@@ -107,7 +135,7 @@ fn malformed_requests_print_usage() {
 }
 
 #[test]
-fn help_only_offers_prompt_on_linux() {
+fn help_requires_a_mode_and_only_offers_prompt_on_linux() {
     let profile = tempfile::tempdir().unwrap();
     let output = capture(profile.path())
         .arg("--help")
@@ -115,6 +143,12 @@ fn help_only_offers_prompt_on_linux() {
         .expect("markshot runs");
     assert_eq!(output.status.code(), Some(0), "{output:?}");
     let help = String::from_utf8_lossy(&output.stdout);
-    assert!(help.contains("--region <X,Y,W,H>"), "{help}");
+    let usage = help
+        .lines()
+        .find(|line| line.starts_with("Usage:"))
+        .unwrap();
+    for mode in ["--region <X,Y,W,H>", "--repeat", "--interactive"] {
+        assert!(usage.contains(mode), "{help}");
+    }
     assert_eq!(help.contains("--allow-prompt"), cfg!(target_os = "linux"));
 }

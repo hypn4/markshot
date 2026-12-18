@@ -12,7 +12,7 @@ use objc2::{
 };
 use objc2_app_kit::{
     NSApplication, NSApplicationActivationPolicy, NSBackingStoreType, NSBitmapImageRep, NSCursor,
-    NSDeviceRGBColorSpace, NSEvent, NSEventMask, NSEventModifierFlags, NSEventType,
+    NSDeviceRGBColorSpace, NSEvent, NSEventMask, NSEventModifierFlags, NSEventType, NSPanel,
     NSScreenSaverWindowLevel, NSView, NSWindow, NSWindowAnimationBehavior,
     NSWindowCollectionBehavior, NSWindowDelegate, NSWindowStyleMask,
 };
@@ -29,9 +29,9 @@ use super::super::{
 use super::{Binding, Geometry, LOST, screen_id};
 
 define_class!(
-    // SAFETY: standard main-thread NSWindow subclass. Borderless windows
-    // otherwise cannot receive key events.
-    #[unsafe(super(NSWindow))]
+    // SAFETY: main-thread NSPanel subclass. A borderless panel needs to
+    // opt into key events without activating the CLI's application.
+    #[unsafe(super(NSPanel))]
     #[thread_kind = MainThreadOnly]
     #[ivars = ()]
     struct MarkshotCaptureWindow;
@@ -54,7 +54,8 @@ struct Surface {
 
 impl Surface {
     fn placed(&self, window: &NSWindow) -> bool {
-        window.isVisible()
+        window.isKeyWindow()
+            && window.isVisible()
             && window.isOnActiveSpace()
             && window.frame() == self.frame
             && window.backingScaleFactor().to_bits() == self.geometry.scale.to_bits()
@@ -220,7 +221,7 @@ impl Overlay {
         let window: Retained<MarkshotCaptureWindow> = unsafe {
             msg_send![super(window),
                 initWithContentRect: local,
-                styleMask: NSWindowStyleMask::Borderless,
+                styleMask: NSWindowStyleMask::Borderless | NSWindowStyleMask::NonactivatingPanel,
                 backing: NSBackingStoreType::Buffered,
                 defer: false,
                 screen: &*binding.screen
@@ -231,7 +232,7 @@ impl Overlay {
         window.setAnimationBehavior(NSWindowAnimationBehavior::None);
         window.setHasShadow(false);
         window.setMovable(false);
-        window.setHidesOnDeactivate(true);
+        window.setHidesOnDeactivate(false);
         window.setAcceptsMouseMovedEvents(true);
         window.setLevel(NSScreenSaverWindowLevel);
         window.setCollectionBehavior(
@@ -430,15 +431,14 @@ pub(super) fn select(
         return Err("cannot activate selection overlay".into());
     }
     app.finishLaunching();
-    app.activate();
     binding.check()?;
     let overlay = Overlay::open(mtm, binding)?;
     // The invisible, empty window must actually be placed and accepting input
     // before it can receive even a single pixel from the frozen frame.
-    let activation = Instant::now() + Duration::from_secs(2);
-    while !app.isActive() || !overlay.window.isKeyWindow() {
+    let focus_deadline = Instant::now() + Duration::from_secs(2);
+    while !overlay.window.isKeyWindow() {
         binding.check()?;
-        if Instant::now() >= activation {
+        if Instant::now() >= focus_deadline {
             return Err("selection overlay did not receive focus".into());
         }
         autoreleasepool(|_| {
@@ -470,8 +470,7 @@ pub(super) fn select(
     loop {
         let selected = autoreleasepool(|_| -> Result<Option<Region>> {
             let event = next_event(&app);
-            if overlay.check(binding).is_err() || !overlay.window.isKeyWindow() || !app.isActive() {
-                hide();
+            if overlay.check(binding).is_err() {
                 selector.input(Event::MappingLost)?;
                 return Err(LOST.into());
             }

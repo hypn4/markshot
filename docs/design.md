@@ -41,7 +41,7 @@ markshot is written in Rust (edition 2024) on tiny-skia, with ttf-parser for gly
 markshot render <input.png> --spec <spec.json | -> -o <out.png> [--dpr N]
 markshot grid   <input.png> -o <grid.png> [--step N] [--region X,Y,W,H]
 markshot schema
-markshot capture -o shot.png [--region X,Y,W,H | --repeat] [--display N] [--allow-prompt]
+markshot capture -o shot.png (--region X,Y,W,H | --repeat | --interactive) [--display N] [--allow-prompt]
 ```
 
 - `render` draws the spec on the input, writes the PNG and prints a JSON report to stdout: `width`, `height`, the `dpr` used, the resolved `spec` and `warnings`. The resolved spec has every default filled in (ids, seeds, counter numbers, dpr) and every coordinate in image pixels; rendering it again draws the same bytes. A top-level `crop: [x, y, width, height]`, in the spec's coordinate space and clipped to the image, writes only that part of the annotated image; the report's `width` and `height` stay the input's, since every coordinate refers to it, and the resolved spec carries the pixel crop. A crop without area or outside the image is an error at `crop`, and an annotation entirely outside the crop gets a warning. Only alternatives not taken stay out: counters come back as `center`, highlights as `points`, straight arrows without `via`, and a `fill_alpha` the spec left out stays out, so switching `fill` gives the new fill its own default opacity.
@@ -54,21 +54,25 @@ markshot capture -o shot.png [--region X,Y,W,H | --repeat] [--display N] [--allo
 
 Use a supplied PNG when possible. Capture only with the user's permission. A whole monitor may be held in memory, but only the selected pixels go to disk. The PNG contains no pointer or selector. It uses the same pixel limit as other PNGs, preserves SDR pixels and their matching colour profile, and uses SDR output for HDR content. Unsupported conversions fail.
 
+Choose exactly one mode: `--region`, `--repeat` or `--interactive`. Missing or conflicting modes exit 1 with usage on stderr and empty stdout before checking files or permissions. Only `--interactive` opens the selector. Agents must never use `--interactive` or `--allow-prompt`; if unattended capture fails, ask for a PNG instead.
+
 ### Which display?
 
 On macOS and Windows, interactive selection uses the display under the pointer when known, otherwise the primary. `--region` defaults to primary. Override either with `--display N`: primary is 1, then displays sort by top edge, left edge and stable identity. Numbers apply only to the current layout.
 
 - **macOS 14+:** Interactive capture may request permission. `--region` and `--repeat` require confirmed prior approval and never open a picker or prompt.
-- **Windows 10 build 19041+:** Interactive drag uses Windows.Graphics.Capture (WGC). `--region` and `--repeat` require build 20348+ and a positive grant for programmatic capture that Windows can confirm without prompting. Unpackaged executables often cannot confirm it. Both modes fail rather than requesting access if the grant cannot be verified. Use interactive drag instead.
+- **Windows 10 build 19041+:** Interactive drag uses Windows.Graphics.Capture (WGC). `--region` and `--repeat` require build 20348+ and a positive grant for programmatic capture that Windows can confirm without prompting. Unpackaged executables often cannot confirm it. Both modes fail rather than requesting access if the grant cannot be verified.
 - **Linux (X11 and Wayland):** The user approves one monitor through the XDG ScreenCast portal v3+. PipeWire must provide a readable 8-bit sRGB SDR buffer without the cursor. `--display` and `--repeat` are unavailable because a stream number cannot identify the monitor reliably.
 
-On Linux, only interactive selection requires an active, unlocked local login1 session and an unambiguous match to the approved monitor. A low-contrast grey pattern briefly appears before selection. If the portal stream does not show the pattern, capture stops. The selection comes from the original frozen frame, not a second screenshot, so the pattern never appears in the PNG. X11 requires one native X screen with RandR 1.3+. Wayland requires xdg-output, layer-shell and one seat with a pointer and keyboard. Where placement cannot be verified, use `--region X,Y,W,H --allow-prompt` with explicit consent. This skips the selector, not monitor approval. Without `--allow-prompt`, Linux coordinate capture fails before opening the portal.
+On Linux, only interactive selection requires an active, unlocked local login1 session and an unambiguous match to the approved monitor. A low-contrast grey pattern briefly appears before selection. If the portal stream does not show the pattern, capture stops. The selection comes from the original frozen frame, not a second screenshot, so the pattern never appears in the PNG. X11 requires one native X screen with RandR 1.3+. Wayland requires xdg-output, layer-shell and one seat with a pointer and keyboard.
+
+For manual Linux coordinate capture, `--region X,Y,W,H --allow-prompt` skips the selector, not monitor approval. Only Linux `--region` accepts `--allow-prompt`. Without it, Linux coordinate capture fails before opening the portal.
 
 Denial, an unavailable device or an ambiguous or changing target stops capture. markshot never switches displays. The selector appears only on the verified monitor and disappears immediately if that mapping is lost.
 
 ### Selecting an area
 
-Without `--region` or `--repeat`, drag either way on a frozen frame. The selector shows dimensions in pixels. Release to save; a click or zero-area drag keeps selection active. Esc cancels. `L` toggles the lens. Hold `Z` for 10x zoom, Shift for a square, or Cmd on macOS or Ctrl on Windows and Linux for slower pointer movement. Arrow keys or WASD move one frame pixel per press.
+With `--interactive`, drag either way on a frozen frame. The selector shows dimensions in pixels. Release to save; a click or zero-area drag keeps selection active. Esc cancels. `L` toggles the lens. Hold `Z` for 10x zoom, Shift for a square, or Cmd on macOS or Ctrl on Windows and Linux for slower pointer movement. Arrow keys or WASD move one frame pixel per press.
 
 `--region X,Y,W,H` uses integer boundaries in the delivered frame as viewed, not desktop points, panel resolution or a scaled preview. From the top left, x increases right and y down. `X,Y` must be nonnegative and `W,H` positive. Right and bottom edges are excluded. An overflowing or out-of-frame rectangle fails instead of being clipped or resampled. The saved PNG starts at `[0,0]` for both `grid` and `render`.
 

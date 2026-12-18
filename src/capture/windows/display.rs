@@ -226,12 +226,16 @@ impl Monitor {
     }
 }
 
-pub(super) fn enumerate() -> Result<(Vec<Display>, Vec<Monitor>)> {
+pub(super) fn enumerate(use_pointer: bool) -> Result<(Vec<Display>, Vec<Monitor>)> {
     let factory: IDXGIFactory4 = win(unsafe { CreateDXGIFactory1() })?;
-    let mut point = POINT::default();
-    let pointer = unsafe { GetCursorPos(&raw mut point) }
-        .ok()
-        .map(|()| unsafe { MonitorFromPoint(point, MONITOR_DEFAULTTONULL) });
+    let pointer = if use_pointer {
+        let mut point = POINT::default();
+        unsafe { GetCursorPos(&raw mut point) }
+            .ok()
+            .map(|()| unsafe { MonitorFromPoint(point, MONITOR_DEFAULTTONULL) })
+    } else {
+        None
+    };
     let paths = active_paths()?;
     let mut displays = Vec::with_capacity(paths.len());
     let mut monitors = Vec::with_capacity(paths.len());

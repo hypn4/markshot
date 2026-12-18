@@ -83,7 +83,8 @@ pub(super) fn acquire(req: &Request, saved: Option<&Record>) -> Result<Shot> {
         win(AppCapability::Create(&name).and_then(|cap| cap.CheckAccess()))
     })?;
 
-    let (displays, monitors) = display::enumerate()?;
+    let use_pointer = matches!(req.mode, Mode::Drag) && req.display.is_none();
+    let (displays, monitors) = display::enumerate(use_pointer)?;
     let target = target::resolve(req, &displays, saved)?;
     let monitor = &monitors[target.index];
     let [width, height] = target.meta.size;
