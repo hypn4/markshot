@@ -3,11 +3,14 @@ use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use clap::{Parser, Subcommand};
+use clap::error::{ContextKind, ContextValue};
+use clap::{CommandFactory, Parser, Subcommand};
 use markshot::error::Error;
 use markshot::image_io::decode_png;
 use markshot::spec::Spec;
 use serde::Serialize;
+
+mod capture;
 
 #[derive(Parser)]
 #[command(version, about)]
@@ -50,6 +53,28 @@ enum Cmd {
     },
     /// Print the JSON schema of the annotation spec.
     Schema,
+    /// Capture a rectangle on one display as a PNG and print its location as JSON.
+    Capture {
+        /// Where to write the PNG. The file must not already exist.
+        #[arg(short, long)]
+        out: PathBuf,
+        /// Capture this rectangle in frame pixels instead of dragging an area.
+        #[arg(long, value_name = "X,Y,W,H", value_parser = parse_capture_region)]
+        region: Option<[u32; 4]>,
+        /// Capture fresh pixels from the last successful area. Not supported on Linux.
+        #[arg(long, conflicts_with_all = ["region", "display"])]
+        repeat: bool,
+        /// Select a display by number, starting at 1 for the primary display. Not supported on Linux.
+        #[arg(long, value_name = "N", value_parser = clap::value_parser!(u32).range(1..))]
+        display: Option<u32>,
+        /// Allow the desktop portal to ask which monitor to use for `--region`.
+        #[cfg_attr(
+            target_os = "linux",
+            arg(long, requires = "region", conflicts_with_all = ["display", "repeat"])
+        )]
+        #[cfg_attr(not(target_os = "linux"), arg(skip))]
+        allow_prompt: bool,
+    },
 }
 
 fn main() -> ExitCode {
@@ -57,7 +82,20 @@ fn main() -> ExitCode {
         Ok(cli) => cli,
         // Every input error exits 1, usage errors included (clap's own code is 2);
         // `--help` and `--version` print to stdout and exit 0.
-        Err(e) => {
+        Err(mut e) => {
+            // Clap omits usage for missing and invalid option values. Add it for
+            // capture only, leaving the existing commands' diagnostics unchanged.
+            if e.use_stderr()
+                && e.get(ContextKind::Usage).is_none()
+                && std::env::args_os().nth(1).is_some_and(|s| s == "capture")
+            {
+                let mut cli = Cli::command();
+                cli.build();
+                if let Some(cmd) = cli.find_subcommand_mut("capture") {
+                    let usage = cmd.render_usage();
+                    e.insert(ContextKind::Usage, ContextValue::StyledStr(usage));
+                }
+            }
             // Nothing useful is left to do if printing fails.
             let _ = e.print();
             return if e.use_stderr() {
@@ -91,6 +129,28 @@ fn run(cmd: &Cmd) -> Result<(), Error> {
             region,
         } => grid(input, out, *step, region.as_deref()),
         Cmd::Schema => print_json(&schemars::schema_for!(Spec)),
+        Cmd::Capture {
+            out,
+            region,
+            repeat,
+            display,
+            allow_prompt,
+        } => {
+            let mode = if *repeat {
+                capture::Mode::Repeat
+            } else if let Some(region) = region {
+                capture::Mode::Region(*region)
+            } else {
+                capture::Mode::Drag
+            };
+            let req = capture::Request {
+                mode,
+                display: *display,
+                allow_prompt: *allow_prompt,
+            };
+            capture::run(&req, out)
+                .map_err(|reason| Error::Io(std::io::Error::other(format!("capture: {reason}"))))
+        }
     }
 }
 
@@ -125,6 +185,18 @@ fn parse_region(text: &str) -> Result<[u32; 4], Error> {
         .map(|v| v.trim().parse().map_err(|_| error()))
         .collect::<Result<_, _>>()?;
     <[u32; 4]>::try_from(values).map_err(|_| error())
+}
+
+/// Unlike a grid region, a capture rectangle must have exact, nonempty bounds.
+fn parse_capture_region(text: &str) -> Result<[u32; 4], &'static str> {
+    let [x, y, w, h] = parse_region(text).map_err(|_| "expected X,Y,W,H in whole pixels")?;
+    if w == 0 || h == 0 {
+        return Err("width and height must be positive");
+    }
+    if x.checked_add(w).is_none() || y.checked_add(h).is_none() {
+        return Err("rectangle bounds overflow");
+    }
+    Ok([x, y, w, h])
 }
 
 /// The spec text from `path`, or from stdin when `path` is `-`.
