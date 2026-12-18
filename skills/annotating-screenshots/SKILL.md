@@ -19,7 +19,7 @@ markshot schema        # every spec field, its range and default
 
 If `markshot` is not on PATH, ask the user where it is installed, or offer to install it (https://github.com/hypn4/markshot#how-do-i-install-it); don't draw the annotations some other way. Check `markshot --version`: 0.5.0 suffices for PNG annotation.
 
-Prefer a supplied PNG. If none is available, ask for one unless the user explicitly authorized a fresh capture. Before capturing, read [references/capture.md](references/capture.md) (CLI 0.6.0+, in development). Never run `--interactive` or `--allow-prompt`. If unattended capture is unavailable or fails, stop and ask for a PNG.
+Prefer a supplied PNG. If none is available, ask for one unless the user explicitly authorized a fresh capture. Before capturing, read [references/capture.md](references/capture.md) (CLI 0.6.0+). Never run `--interactive` or `--allow-prompt`. If unattended capture is unavailable or fails, stop and ask for a PNG.
 
 ## Workflow
 

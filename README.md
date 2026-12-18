@@ -18,7 +18,7 @@ EOF
 markshot render screenshot.png --spec spec.json -o annotated.png
 ```
 
-Three commands work with existing PNGs. A fourth, `capture`, is in development for CLI 0.6.0:
+Three commands work with existing PNGs. A fourth, `capture`, requires CLI 0.6.0 or later:
 
 | Command | What it does |
 |---|---|
