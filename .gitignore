@@ -1,6 +1,7 @@
 .omp
 /target
 .superpowers/
+/docs/superpowers/
 CLAUDE.local.md
 fuzz/target
 fuzz/corpus
