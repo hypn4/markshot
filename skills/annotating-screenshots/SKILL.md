@@ -37,6 +37,7 @@ Copy this checklist and tick it off:
 
 - Pixels of the input image; origin top-left, y grows down. A point is `[x, y]`, a rect `[x, y, width, height]`.
 - Numbers read off `grid` labels are already image pixels: use them as they are. With `--region`, leave out `--step`: the default keeps the labels apart.
+- For `around`, measure the entire target, including faint antialiased edges, on the ORIGINAL PNG, not the grid. If estimating, expand each side by one logical pixel (`dpr` image pixels), staying within the frame. Compare with the original to verify every pixel in the protected area is unchanged. Correct the bounds rather than tuning seeds.
 - Coordinates estimated on a downscaled view (many image viewers shrink large screenshots; compare the width you saw with step 1): add `"coords": {"space": "scaled", "width": W, "height": H}` with the size you saw.
 - Clipping, normalized coordinates, limits, draw order and dpr: [references/spec.md](references/spec.md).
 
@@ -81,7 +82,7 @@ An invalid spec exits with code 1, writes nothing, and prints `error: <path>: <m
 | Coordinates read on a downscaled view used as pixels: annotations land up-left of the target or are "entirely outside" | Add `scaled` coords with the viewed size, or take positions from `grid` |
 | Rendering onto the previous output | Always render from the original input |
 | A blur rect cut tight to the text | Leave a few pixels around it; use `erase` on flat backgrounds |
-| A grey, white or black highlighter on a mid or dark background renders navy | Pick a hue, and tell the user why |
+| A grey, white or black highlighter on a mid or dark background renders navy | Keep `highlight`, not a filled rectangle. Pick a hue and tell the user the requested shade would render navy. |
 | Putting a blur last to draw it on top | Blurs are always drawn first, under everything |
 | A spotlight on the same area as a frame: a bright rim shows beside a hand-drawn line | One frame with `"spotlight": true` |
 | An oval's `rect` set to the target's box, or guessed around it: the line crosses the target's corners or the text next to it | Give `around` (the target's box) instead of `rect` |
