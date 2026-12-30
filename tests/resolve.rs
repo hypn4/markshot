@@ -947,6 +947,65 @@ fn an_annotation_outside_the_crop_warns() {
     );
 }
 
+#[test]
+fn a_badge_or_label_cut_by_the_crop_warns() {
+    // All of it is on the 400×300 image. The badge of `at` [290, 150] sits up-right of it at the
+    // default 135°, past the crop's right edge at 300, and the label starts 10 px before that
+    // edge. The first badge and label fit, and the box and the blur may run past the crop.
+    let r = resolve_json(
+        r#"{"crop": [0, 0, 300, 300], "annotations": [
+            {"type": "counter", "at": [100, 150]},
+            {"type": "text", "at": [100, 200], "text": "Fits"},
+            {"type": "counter", "at": [290, 150], "id": "cut-badge"},
+            {"type": "text", "at": [290, 200], "text": "Cut", "id": "cut-label"},
+            {"type": "rect", "rect": [250, 20, 100, 40]},
+            {"type": "blur", "rect": [250, 80, 100, 40]}
+        ]}"#,
+        400,
+        300,
+    );
+    let cut = |id: &str| Warning {
+        id: id.to_owned(),
+        message: "partly outside the crop; cut off in the output".to_owned(),
+    };
+    assert_eq!(r.warnings, [cut("cut-badge"), cut("cut-label")]);
+    assert_eq!(r.items.len(), 6);
+}
+
+#[test]
+fn a_badge_touching_the_crop_edges_is_not_cut() {
+    // A size 2 circle at dpr 1 is 36 px wide: around (118, 118) it fills [100, 136] exactly, and
+    // one pixel further right it is cut.
+    let warned = |x: u32| {
+        let json = format!(
+            r#"{{"crop": [100, 100, 36, 36], "annotations": [
+                {{"type": "counter", "at": [{x}, 118], "style": "circle"}}
+            ]}}"#
+        );
+        warned_ids(&resolve_json(&json, 400, 300)).len()
+    };
+    assert_eq!((warned(118), warned(119)), (0, 1));
+}
+
+#[test]
+fn a_badge_past_the_image_edge_warns_once() {
+    // The crop ends where the image does, so the image's own warning covers the cut.
+    let r = resolve_json(
+        r#"{"crop": [300, 0, 100, 300], "annotations": [
+            {"type": "counter", "at": [395, 150], "style": "circle"}
+        ]}"#,
+        400,
+        300,
+    );
+    assert_eq!(
+        r.warnings,
+        [Warning {
+            id: "counter-1".to_owned(),
+            message: "partly outside the 400×300 image; drawn clipped".to_owned(),
+        }]
+    );
+}
+
 /// The `angle` and `center` the first annotation, a counter, resolves to.
 fn counter_placement(json: &str, width: u32, height: u32) -> (f64, [f64; 2]) {
     let r = resolve_json(json, width, height);
