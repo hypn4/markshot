@@ -4,7 +4,7 @@ description: Use when the user wants markshot CLI annotations on a screenshot or
 compatibility: Requires the markshot CLI 0.5.0 or later (macOS, Linux or Windows) on PATH, a POSIX-style shell for the examples, and the ability to view PNG images.
 metadata:
   cli: markshot
-  version: "1.11"
+  version: "1.12"
 ---
 
 # Annotating screenshots
@@ -116,7 +116,7 @@ An invalid spec exits with code 1, writes nothing, and prints `error: <path>: <m
 |---|---|
 | Coordinates read on a downscaled view used as pixels: annotations land up-left of the target or are "entirely outside" | Add `scaled` coords with the viewed size, or take positions from `grid` |
 | Rendering onto the previous output | Always render from the original input |
-| `-o` naming the input file: the original is overwritten without a warning | Write every render to a new file |
+| `-o` naming the input file: `error: --out: ...`, or, before CLI 0.8.0, a lost original without a warning | Write every render to a new file |
 | A badge or label cut off at the edge of the `crop`, without a warning | Leave `60 * dpr` px beyond a target with a badge and room for every label; place badges with `"angle": "auto"`, which stays inside the crop or warns |
 | A private value under `gaussian` or `pixelate`: both are mixed from its pixels, so it can stay readable or be worked out | `erase`, or a black `solid` `rect` |
 | A rect that hides something cut tight to the text | Leave a few pixels around it on every side |

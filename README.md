@@ -82,7 +82,7 @@ An agent can't drag a mouse, but it can write JSON, look at the result and fix o
   - The highlighter blends by the brightness of what is under it.
   - Badge digits switch between white and black to stay legible.
   - The input's DPI and ICC profile are kept.
-- **Clear failures.** An invalid spec exits with code 1, writes nothing, and prints `error: <path>: <message>`, e.g. `error: annotations[0].size: must be 0 to 7, got 9`.
+- **Clear failures.** An invalid spec exits with code 1, writes nothing, and prints `error: <path>: <message>`, e.g. `error: annotations[0].size: must be 0 to 7, got 9`. The original is safe, too: `-o` naming the input image is an error.
 
 ## How do I install it?
 
