@@ -1,4 +1,4 @@
-import json, sys, math, subprocess, os
+import json, sys, math, subprocess, os, re
 from PIL import Image
 D=[22,28,36,48,64,84,112,150,200,266]
 EVAL_DIR=os.environ['EVAL_DIR']; BIN=f'{EVAL_DIR}/bin/markshot'; SHOT=f'{EVAL_DIR}/shot.png'; CONSOLE=f'{EVAL_DIR}/console.png'
@@ -163,7 +163,24 @@ def s10(run):
     res['no_warnings']=rep['warnings']==[]
     res['out_from_original']=rerender_matches(run,CONSOLE)
     return res
+def s11(run):
+    rep,A,dpr=load(run); res={}
+    text=[SEG_TEXT,(1956,580,2172,608),(1955,624,2566,649),(1955,785,2134,807),(1956,828,2538,853),(1986,898,2367,923),  # External sharing and Guest access: heading, description, group labels
+          (555,885,736,910),(1644,885,1821,910),(556,1010,813,1040),(834,1013,925,1034)]  # Showing 4 of 4, Updated 12:04, Deploys this week, 38 total
+    M=[a for a in A if a['type']=='line' and a.get('start_cap')==a.get('end_cap')=='arrow' or a['type']=='arrow' and a.get('style')=='double']
+    def spans(i,ends,lo,hi):  # a measure along axis i from one edge to the other, between lo and hi on the other axis
+        return any(abs(a['from'][1-i]-a['to'][1-i])<=2 and all(abs(p-e)<=3 for p,e in zip(sorted((a['from'][i],a['to'][i])),ends)) and all(lo<=a[k][1-i]<=hi for k in('from','to')) for a in M)
+    nums={float(n) for a in A if a['type']=='text' for n in re.findall(r'\d+(?:\.\d+)?',a['text'])}
+    res['dpr_2']=dpr==2
+    res['vertical_gap_measured']=spans(1,(935,975),520,1856)
+    res['horizontal_gap_measured']=spans(0,(1856,1904),388,935)
+    res['lengths_right']={20,24}<=nums or {40,48}<=nums
+    out=out_full(run,rep); orig=Image.open(CONSOLE).convert('RGB')
+    res['text_untouched']=all(same(out,orig,b) for b in text)
+    res['no_warnings']=rep['warnings']==[]
+    res['out_from_original']=rerender_matches(run,CONSOLE)
+    return res
 run=sys.argv[2]
-try: r={'s1':s1,'s2':s2,'s3':s3,'s4':s4,'s5':s5,'s6':s6,'s7':s7,'s8':s8,'s9':s9,'s10':s10}[sys.argv[1]](run)
+try: r={'s1':s1,'s2':s2,'s3':s3,'s4':s4,'s5':s5,'s6':s6,'s7':s7,'s8':s8,'s9':s9,'s10':s10,'s11':s11}[sys.argv[1]](run)
 except Exception as e: r={'error':repr(e)}
 print(json.dumps(r)); 

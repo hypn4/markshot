@@ -137,12 +137,12 @@ To keep a badge off the thing it points at, aim the tail from the empty side: a 
 
 | To show | Fields |
 |---|---|
-| a gap or a size | `"arrow"` for both caps, from edge to edge, `size` 0 or 1 so that the heads fit the gap |
-| an alignment | `"dash": true` along the shared edge, running past both things |
+| a gap or a size | `"arrow"` for both caps, from edge to edge, `size` 1, or 0 for a gap under 12 points |
+| an alignment | `"dash": true` just outside the shared edge, so that it covers no text, running a little past both things |
 | a division | no caps |
 | two end points | `"bullet"` for both caps |
 
-Each cap is `none` (default), `arrow` or `bullet`. To point at something, use an [arrow](#arrow-point-at-something). To compare two gaps, draw one line across each. Give a length in points, which is image pixels divided by `dpr`, since design tools count in those.
+Each cap is `none` (default), `arrow` or `bullet`. To point at something, use an [arrow](#arrow-point-at-something). To compare two gaps, draw one line across each. Put it where its label has empty space beside it. Give a length in points, which is image pixels divided by `dpr`, since design tools count in those.
 
 ```json
 {"annotations": [

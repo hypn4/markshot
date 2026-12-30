@@ -93,7 +93,7 @@ For a highlighter, pass the plain colour; the blend darkens it on light backgrou
 
 ## Cropping the output
 
-A top-level `"crop": [x, y, width, height]` writes only that part of the annotated image, for a guide that shows one panel. It uses the same coordinates as the annotations, so keep reading positions on the whole image; the report's `width` and `height` stay the whole image's. Leave at least `60 * dpr` px beyond every marked target: a `size` 2 badge reaches 48 points past it. A mark that the crop cuts through gives no warning, unless it is a badge with `"angle": "auto"` or an oval with `around`.
+A top-level `"crop": [x, y, width, height]` writes only that part of the annotated image, for a guide that shows one panel. It uses the same coordinates as the annotations, so keep reading positions on the whole image; the report's `width` and `height` stay the whole image's. Leave at least `60 * dpr` px beyond every target that carries a badge: a `size` 2 badge reaches 48 points past it. A mark that the crop cuts through gives no warning, unless it is a badge with `"angle": "auto"` or an oval with `around`.
 
 ```json
 {"crop": [80, 40, 440, 320], "annotations": [

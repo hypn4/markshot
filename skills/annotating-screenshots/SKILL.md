@@ -58,8 +58,8 @@ Words: "<label>" beside <target>, ... | none
 | | a private value over anything else | `rect`: `"fill": "solid"`, `"color": "#000000"` |
 | | the user asks for a blur or a mosaic by name, and it is no password, key or token | `blur`: `"mode": "gaussian"` or `"pixelate"` |
 | Show | the user wants marks on the screenshot | the whole page |
-| | a guide about one panel or dialog, or "only this part" | top-level `crop`: `[x, y, width, height]`, the whole panel and at least `60 * dpr` px beyond every marked target, so that no badge is cut |
-| | a guide, or one thing to see before everything else | dim the rest: `"spotlight": true` on every `rect` and `oval` in the Mark line; when dimming alone is enough, Mark is `none` and the tool is a `spotlight`: `rect`, `shape`, top-level `spotlight_dim` |
+| | a guide or a report figure about one panel, dialog or chart, or "only this part" | top-level `crop`: `[x, y, width, height]`, the whole panel with a small margin, and at least `60 * dpr` px beyond every target that carries a badge |
+| | a guide, or one thing to see before everything else | dim the rest: `"spotlight": true` on every `rect` and `oval` in the Mark line; a `highlight` needs no dimming; when dimming alone is enough, Mark is `none` and the tool is a `spotlight`: `rect`, `shape`, top-level `spotlight_dim` |
 | Mark | a control, field, row, column or panel | `rect`: `"fill": "outline"`, around the control and its label together |
 | | one number, word, icon or link among other content, or "circle it" | `oval`: `around`, the target's box; no `size` |
 | | where one thing is on the page | `arrow`: `from` empty space, `to` the target's edge |
@@ -78,8 +78,10 @@ Every tool's options and an example, and whole images for common purposes: [refe
 `size` 2 is the default and suits most marks at any `dpr`. Two cases need another size, and some backgrounds another colour:
 
 - **`highlight` in running text:** the widest that is narrower than the line spacing, measured from baseline to baseline. `size` 0 to 3 are 14, 20, 28 and 38 points wide, and a point is `dpr` pixels: lines 40 px apart at dpr 2 are 20 points apart, so use `size` 0.
-- **`counter` in a dense table or list:** 0 or 1.
+- **`counter` in a dense table or list:** 0 or 1, every badge on the same side. A numeric `angle` is the way the tail points: 180 puts the badge right of its mark, 0 left of it.
 - **Colour:** the default red suits most screenshots. On a red or orange background use a hue that stands out from it, such as `#FFDC2C`.
+
+Leave every other option at its default unless the request or the tool's page gives a reason to change it.
 
 Points per `size` for every tool: [references/spec.md](references/spec.md).
 
@@ -115,7 +117,7 @@ An invalid spec exits with code 1, writes nothing, and prints `error: <path>: <m
 | Coordinates read on a downscaled view used as pixels: annotations land up-left of the target or are "entirely outside" | Add `scaled` coords with the viewed size, or take positions from `grid` |
 | Rendering onto the previous output | Always render from the original input |
 | `-o` naming the input file: the original is overwritten without a warning | Write every render to a new file |
-| A badge or label cut off at the edge of the `crop`, without a warning | Leave `60 * dpr` px around the marks, and place badges with `"angle": "auto"`, which stays inside the crop or warns |
+| A badge or label cut off at the edge of the `crop`, without a warning | Leave `60 * dpr` px beyond a target with a badge and room for every label; place badges with `"angle": "auto"`, which stays inside the crop or warns |
 | A private value under `gaussian` or `pixelate`: both are mixed from its pixels, so it can stay readable or be worked out | `erase`, or a black `solid` `rect` |
 | A rect that hides something cut tight to the text | Leave a few pixels around it on every side |
 | A grey, white or black highlighter on a mid or dark background renders navy | Keep `highlight`, not a filled rectangle. Pick a hue and tell the user the requested shade would render navy. |
