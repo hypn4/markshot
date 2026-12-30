@@ -18,14 +18,13 @@ EOF
 markshot render screenshot.png --spec spec.json -o annotated.png
 ```
 
-Three commands work with existing PNGs. A fourth, `capture`, requires CLI 0.6.0 or later:
+Three commands cover the whole loop:
 
 | Command | What it does |
 |---|---|
 | `markshot render in.png --spec spec.json -o out.png` | Draws the spec onto the screenshot and writes the PNG, or only the part a top-level `crop` names. |
 | `markshot grid in.png -o grid.png` | Overlays a labeled pixel grid for reading coordinates. `--region X,Y,W,H` draws just that part at full size, still labeled in whole-image pixels. |
 | `markshot schema` | Prints the JSON schema of the spec, with every field documented. |
-| `markshot capture --region 40,60,320,96 -o shot.png` | Saves a rectangle on one display as a new PNG. |
 
 `render` also prints a JSON report to stdout:
 
@@ -33,26 +32,6 @@ Three commands work with existing PNGs. A fourth, `capture`, requires CLI 0.6.0 
 - `dpr`: the pixel density used.
 - `spec`: the fully resolved spec, with ids, seeds, counter numbers and pixel coordinates filled in.
 - `warnings`: anything that did not stop the render.
-
-## How do I capture just part of a screen?
-
-Prefer a screenshot you already have. CLI 0.5.0 is enough to annotate it. For a fresh screenshot, ask the person at the screen before capturing, even if the OS already allows it.
-
-Choose exactly one mode: `--region`, `--repeat` or `--interactive`. Without a mode, `capture` prints usage and exits. Use a new filename each time. For a known area on macOS or Windows:
-
-```sh
-markshot capture --region 40,60,320,96 -o shot.png
-```
-
-To select the area yourself, run `markshot capture --interactive -o shot.png` and drag in either direction on the frozen display. Release to save without the pointer or controls, or press Esc to cancel. Agents must never use `--interactive` or `--allow-prompt`. If unattended capture is unavailable, ask for a PNG instead.
-
-- **macOS 14+:** Interactive selection can request permission. `--region` and `--repeat` fail without prior approval rather than prompting.
-- **Windows 10 build 19041+:** Drag with Windows.Graphics.Capture (WGC). `--region` and `--repeat` require build 20348+ and a programmatic capture grant Windows can confirm without prompting. Unpackaged executables often cannot confirm it.
-- **Linux (X11 or Wayland):** Capture requires a person to approve one monitor through the XDG ScreenCast portal v3+. For a known area, run the `--region` example yourself with `--allow-prompt`; without it, capture fails before opening the portal. No `--display` or `--repeat`. PipeWire must supply a readable SDR frame. Drag requires an active local login1 session. A faint gray pattern briefly appears to verify the approved display. If the portal stream does not show it, selection stops. Only the selected area of the original frozen frame is saved.
-
-On macOS and Windows, `--interactive` uses the display under the pointer and `--region` defaults to primary. Override either with `--display N` (1 is primary). `markshot capture --repeat -o next.png` takes a fresh shot of the last area if markshot can verify the same display and geometry. It does not accept `--display`.
-
-The example starts 40 pixels right and 60 down from the display frame's top left. It saves a 320 by 96 PNG and prints a JSON report with `width`, `height`, `region`, `display` and `scale`. Start at `[0,0]` again in `markshot grid shot.png -o grid.png` and `render`. For fractional scale, pass it explicitly, e.g. `render --dpr 1.25`. See [controls, permissions and limits](docs/design.md#area-capture).
 
 ## What does it look like?
 
@@ -130,14 +109,14 @@ Each release on [GitHub Releases](https://github.com/hypn4/markshot/releases) ha
 | macOS, Apple silicon | `markshot-aarch64-apple-darwin` |
 | Linux x86_64 (glibc 2.34+) | `markshot-x86_64-unknown-linux-gnu` |
 | Linux arm64 (glibc 2.34+) | `markshot-aarch64-unknown-linux-gnu` |
-| Windows x86_64 | `markshot-x86_64-pc-windows-msvc.exe` |
-| Windows arm64 | `markshot-aarch64-pc-windows-msvc.exe` |
+| Windows x86_64 | `markshot-x86_64-pc-windows-gnullvm.exe` |
+| Windows arm64 | `markshot-aarch64-pc-windows-gnullvm.exe` |
 
 1. Save it as `markshot` (`markshot.exe` on Windows) in a directory on your PATH.
 2. On macOS and Linux, make it executable: `chmod +x markshot`.
 3. On macOS, a binary downloaded with a browser is quarantined and blocked as unsigned. Clear that with `xattr -d com.apple.quarantine markshot`.
 
-The Windows builds link the C runtime statically, so they need no Visual C++ redistributable. `gh attestation verify markshot --repo hypn4/markshot` confirms that GitHub Actions built a file from this repository.
+The Windows builds use the C runtime that is part of Windows 10 and later, so they need no Visual C++ redistributable. `gh attestation verify markshot --repo hypn4/markshot` confirms that GitHub Actions built a file from this repository.
 
 ### With Cargo
 
@@ -201,7 +180,7 @@ Inspect the agent's tool log for a successful read of this skill's `SKILL.md`. A
 ### What is in the skill?
 
 - **`SKILL.md`:** the render-and-fix workflow, a five-line plan that decides which tools an image needs, coordinates and common mistakes.
-- **`references/`:** [optional area capture](skills/annotating-screenshots/references/capture.md), every tool with an example, recipes for common purposes, the spec details and defaults, and what each warning means. The agent reads these only when it needs them.
+- **`references/`:** every tool with an example, recipes for common purposes, the spec details and defaults, and what each warning means. The agent reads these only when it needs them.
 
 ## How is it developed and released?
 
@@ -211,8 +190,8 @@ Inspect the agent's tool log for a successful read of this skill's `SKILL.md`. A
 
 | Stage | What happens |
 |---|---|
-| **CI** | fmt, clippy and rustdoc run once, then the whole test suite runs natively on all five release platforms. The golden images in `tests/golden/` pin the rendering byte for byte, so every platform must draw the same bytes. |
-| **Releases** | Pushing a `v*` tag starts them. Each platform builds natively and runs the tests with the shipped release profile; then one job publishes the binaries, `SHA256SUMS`, the attestation and release notes generated from the commits by git-cliff's GitHub template. No changelog file is kept in the repository. |
+| **CI** | fmt, clippy, rustdoc and the whole test suite run on Linux x86_64. The golden images in `tests/golden/` were recorded on macOS and pin the rendering byte for byte, so Linux must draw the same bytes. A pull request that changes the dependencies or the toolchain also cross-compiles the binaries for all five platforms. |
+| **Releases** | Pushing a `v*` tag starts them. Linux jobs cross-compile the binaries for all five platforms at the same time; then one job publishes them, `SHA256SUMS`, the attestation and release notes generated from the commits by git-cliff's GitHub template. No changelog file is kept in the repository. |
 | **The skill** | `uvx --from skills-ref agentskills validate skills/annotating-screenshots` validates it, and `cargo test` checks its frontmatter, links and examples. [`evals/annotating-screenshots/`](evals/annotating-screenshots/README.md) documents a short manual discovery check and the annotation application scenarios; rerun them after changing the skill. |
 
 ## License and notices

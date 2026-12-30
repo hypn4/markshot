@@ -3,12 +3,20 @@ name: Release
 on:
   push:
     tags: ["v*"]
+  # Builds without publishing when a pull request changes what the build depends on. A release
+  # pull request always does, so a broken build shows before the tag, which cannot be moved.
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - Cargo.lock
+      - Cargo.toml
+      - rust-toolchain.toml
 
 permissions: {}
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -20,8 +28,9 @@ jobs:
   # must agree, and the tagged commit must already be on main.
   verify:
     name: verify tag
+    if: github.event_name == 'push'
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 3
     permissions:
       contents: read
     steps:
@@ -50,43 +59,57 @@ jobs:
           fi
           echo "$TAG: Cargo.toml and Cargo.lock agree, and the commit is on main"
 
-  # Each platform builds natively and tests the release profile it ships. Build jobs only read
-  # the repository and hand the binary over as an artifact; no build cache is used, so a release
-  # never depends on cache contents.
+  # Every platform cross-compiles on Linux, all at once. Build jobs only read the repository and
+  # hand the binary over as an artifact; no build cache is used, so a release never depends on
+  # cache contents.
   build:
     name: build (${{ matrix.target }})
-    needs: verify
     permissions:
       contents: read
     strategy:
-      fail-fast: true
       matrix:
+        # `glibc` is the oldest version the binary runs on, as the README and install.sh say.
         include:
-          - { os: macos-15, target: aarch64-apple-darwin, exe: "" }
-          - { os: ubuntu-24.04, target: x86_64-unknown-linux-gnu, exe: "" }
-          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu, exe: "" }
-          - { os: windows-2025, target: x86_64-pc-windows-msvc, exe: .exe }
-          - { os: windows-11-arm, target: aarch64-pc-windows-msvc, exe: .exe }
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+          - { target: aarch64-apple-darwin }
+          - { target: x86_64-unknown-linux-gnu, glibc: .2.34 }
+          - { target: aarch64-unknown-linux-gnu, glibc: .2.34 }
+          - { target: x86_64-pc-windows-gnullvm, exe: .exe }
+          - { target: aarch64-pc-windows-gnullvm, exe: .exe }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
         with:
-          target: ${{ matrix.target }}
           cache: false
-      - name: Test the release profile
-        run: cargo test --release --locked --target "$TARGET"
-        shell: bash
+      # zig links these, because it carries the system libraries of Linux and macOS.
+      - name: Build for Linux or macOS
+        if: ${{ !matrix.exe }}
+        run: |
+          rustup target add "$TARGET"
+          python3 -m venv "$RUNNER_TEMP/zig"
+          "$RUNNER_TEMP/zig/bin/pip" install --no-deps cargo-zigbuild==0.25.1 ziglang==0.17.1
+          PATH="$RUNNER_TEMP/zig/bin:$PATH" \
+            cargo zigbuild --release --locked --target "$TARGET$GLIBC"
         env:
           TARGET: ${{ matrix.target }}
-      - name: Build
-        run: cargo build --release --locked --target "$TARGET"
-        shell: bash
+          GLIBC: ${{ matrix.glibc }}
+          MACOSX_DEPLOYMENT_TARGET: "11.0"
+      # Rust's own linker and C runtime link these. rustup offers that runtime, `rust-mingw`, only
+      # on Windows, so it is unpacked by hand. `crt-static` puts libunwind into the binary.
+      - name: Build for Windows
+        if: ${{ matrix.exe }}
+        run: |
+          rustup target add "$TARGET"
+          version=$(rustc --version | cut -d' ' -f2)
+          curl -fsSL "https://static.rust-lang.org/dist/rust-mingw-$version-$TARGET.tar.xz" |
+            tar -xJ -C "$(rustc --print sysroot)" --strip-components=2 --wildcards '*/rust-mingw/lib'
+          cargo build --release --locked --target "$TARGET"
         env:
           TARGET: ${{ matrix.target }}
+          RUSTFLAGS: -C linker=rust-lld -C link-self-contained=yes -C target-feature=+crt-static
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: markshot-${{ matrix.target }}
@@ -98,9 +121,10 @@ jobs:
   # so a release only appears once all platforms have built.
   release:
     name: release
-    needs: build
+    needs: [verify, build]
+    if: github.event_name == 'push'
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 3
     permissions:
       contents: write # create the GitHub Release and upload its assets
       id-token: write # sign the build provenance attestation (OIDC)

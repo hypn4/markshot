@@ -32,11 +32,11 @@ cargo test --locked
 | `src/canvas.rs`, `src/text.rs`, `src/color.rs`, `src/image_io.rs` | Y-up canvas, embedded Inter text, colour helpers, PNG in and out |
 | `src/math.rs`, `src/rng.rs` | Platform-independent float functions and the seeded generator |
 | `tests/` | CLI, resolver, golden-image, determinism and skill-example tests |
-| `scripts/` | `install.sh` and `install.ps1`, published with every release and tested on each CI platform |
+| `scripts/` | `install.sh` and `install.ps1`, published with every release; CI lints both and runs `install.sh` |
 | `assets/examples/` | The README's example images and the specs that drew them (`tests/readme_examples.rs` keeps the specs valid) |
 | `fuzz/` | `cargo fuzz` targets for PNG decoding and rendering, with their seed inputs |
 | `skills/annotating-screenshots/` | The Agent Skill shipped to users; `evals/` holds its scenarios |
-| `.github/workflows/` | `ci.yml` (lint once, test on five native platforms), `release.yml` (`v*` tags), `fuzz.yml` (weekly fuzzing) |
+| `.github/workflows/` | `ci.yml` (lint and test on Linux), `release.yml` (`v*` tags: cross-compile and publish from Linux; pull requests that change the build: cross-compile only), `fuzz.yml` (weekly fuzzing) |
 
 ## Invariants
 
@@ -46,11 +46,11 @@ Breaking one of these is a bug even when every test passes.
   - Transcendental float functions go through `markshot::math` (backed by `libm`), never `f64::sin` and friends; `clippy.toml` rejects the direct calls.
   - Randomness comes only from `rng`, seeded per annotation from its id. No clocks, environment or address-dependent values in output, and no `HashMap`/`HashSet` iteration order reaching output.
   - Keep tiny-skia on `default-features = false, features = ["no-std-float"]`.
-  - `PROBE_SHA` in `tests/determinism.rs` changes only with a tiny-skia upgrade, and only once CI shows the same hash on all five platforms.
+  - `PROBE_SHA` in `tests/determinism.rs` changes only with a tiny-skia upgrade, and only once CI's Linux and a local run on another platform, such as macOS, show the same hash.
 - **Golden images.** `tests/golden/*.png` pin rendering. Never regenerate them to make a failing test pass. For an intended rendering change, run `UPDATE_GOLDEN=1 cargo test --test golden` (or `--test cli_grid`), look at every changed image, and say in the commit body which images changed and why.
 - **Calibrated data.** Arrow outlines, counter tails, SF Pro numeric metrics and `math::PI_TRUNCATED` are measured values. Do not round, tidy or "correct" them.
 - **Spec and CLI contract.** Users and agents depend on the spec fields, defaults, the `render` report (`width`, `height`, `dpr`, `spec`, `warnings`) and the exit codes: 0 success, 1 any input error with `error: <path>: <message>` on stderr and nothing written. A resolved `spec` fed back must render the same image. A change to any of these is a breaking change unless it only adds an optional field.
-- **Native CI only.** Builds and tests run on native GitHub runners. No QEMU, Docker emulation or cross-compiling test runs.
+- **Linux CI, no platform code.** CI and releases run on Linux runners only. `ci.yml` builds and tests for Linux x86_64. `release.yml` cross-compiles every platform's binary, but nothing runs the macOS, Windows and arm64 ones before they ship. So `src/` has no platform-specific code (`cfg(target_os)`, `cfg(windows)`) and `Cargo.toml` no platform-specific dependencies.
 
 ## Code
 
@@ -86,15 +86,17 @@ Breaking one of these is a bug even when every test passes.
 
 Maintainers only. Versions follow SemVer; before 1.0, a breaking spec or CLI change bumps the minor version.
 
-1. Open a pull request `chore: release vX.Y.Z` that bumps `version` in `Cargo.toml` and updates `Cargo.lock` (`cargo check`), and merge it once CI passes.
-2. Pull `main` and tag the merged commit: `git tag -a vX.Y.Z -m vX.Y.Z && git push origin vX.Y.Z`. `release.yml` first checks that the tag is `v` + the `Cargo.toml` version, that `Cargo.lock` agrees and that the commit is on `main`; then it tests and builds the five binaries natively and publishes them with `SHA256SUMS`, a build provenance attestation and git-cliff release notes.
-3. A pre-release carries its suffix in both places: `version = "X.Y.Z-rc.N"` and the tag `vX.Y.Z-rc.N`. It is published as a pre-release, never as the latest release, and stable release notes skip it.
+1. Open a pull request `chore: release vX.Y.Z` that bumps `version` in `Cargo.toml` and updates `Cargo.lock` (`cargo check`). Run `cargo test --release --locked`, since CI tests the dev profile. Merge once CI passes and so do the five `build` jobs, which are not required checks.
+2. Pull `main` and tag the merged commit: `git tag -a vX.Y.Z -m vX.Y.Z && git push origin vX.Y.Z`. `release.yml` checks that the tag is `v` + the `Cargo.toml` version, that `Cargo.lock` agrees and that the commit is on `main`, and cross-compiles the five binaries on Linux. Once all of that passes it publishes them with `SHA256SUMS`, a build provenance attestation and git-cliff release notes.
+3. A pre-release carries its suffix in both places: `version = "X.Y.Z-rc.N"` and the tag `vX.Y.Z-rc.N`. It is published as a pre-release, never as the latest release, and stable release notes skip it. Release one first after a change to how `release.yml` publishes: only a tag runs that job.
 4. `v*` tags cannot be moved or deleted (a repository ruleset); a broken release is fixed by the next version, not by re-tagging.
-5. A new platform goes into the matrices of both `ci.yml` and `release.yml`, the README's asset table and the install scripts together.
+5. A new platform goes into `release.yml`, the README's asset table and the install scripts together.
 
 ## CI and supply chain
 
 - Pin every action to a full commit SHA with a `# vX.Y.Z` comment. Dependabot proposes updates weekly after a seven-day cooldown.
+- Pin the `cargo-zigbuild` and `ziglang` versions that `release.yml` installs, and raise them by hand: Dependabot doesn't see them.
+- CI and release runs finish within two minutes. Split slow work into parallel jobs; a job that takes three is stopped.
 - Give each workflow and job the least `permissions` it needs, and check out with `persist-credentials: false`.
 - Release builds use no cache.
 

@@ -1,10 +1,10 @@
 ---
 name: annotating-screenshots
-description: Use when the user wants markshot CLI annotations on a screenshot or PNG (arrows, boxes, ovals, private-data blur, erase or redaction, highlights, spotlights, numbered counters or badges, text labels, lines or a crop), says only what the image is for (a how-to guide, a bug report, a version safe to publish), changes earlier annotations, or wants a screen region captured for annotation, even without naming markshot. Not for installation-only help or image-format conversion.
-compatibility: Requires the markshot CLI on PATH (0.5.0 or later for PNG annotation, 0.6.0 or later for optional capture), macOS, Linux or Windows, a POSIX-style shell for the examples, and the ability to view PNG images.
+description: Use when the user wants markshot CLI annotations on a screenshot or PNG (arrows, boxes, ovals, private-data blur, erase or redaction, highlights, spotlights, numbered counters or badges, text labels, lines or a crop), says only what the image is for (a how-to guide, a bug report, a version safe to publish), or changes earlier annotations, even without naming markshot. Not for installation-only help or image-format conversion.
+compatibility: Requires the markshot CLI 0.5.0 or later (macOS, Linux or Windows) on PATH, a POSIX-style shell for the examples, and the ability to view PNG images.
 metadata:
   cli: markshot
-  version: "1.10"
+  version: "1.11"
 ---
 
 # Annotating screenshots
@@ -17,9 +17,9 @@ markshot grid   <in.png> -o <grid.png> [--step N] [--region X,Y,W,H]
 markshot schema        # every spec field, its range and default
 ```
 
-If `markshot` is not on PATH, ask the user where it is installed, or offer to install it (https://github.com/hypn4/markshot#how-do-i-install-it); don't draw the annotations some other way. Check `markshot --version`: 0.5.0 suffices for PNG annotation.
+If `markshot` is not on PATH, ask the user where it is installed, or offer to install it (https://github.com/hypn4/markshot#how-do-i-install-it); don't draw the annotations some other way. `markshot --version` must print 0.5.0 or later.
 
-Prefer a supplied PNG. If none is available, ask for one unless the user explicitly authorized a fresh capture. Before capturing, read [references/capture.md](references/capture.md) (CLI 0.6.0+). Never run `--interactive` or `--allow-prompt`. If unattended capture is unavailable or fails, stop and ask for a PNG.
+markshot annotates a PNG that already exists and takes no screenshots. If there is none, ask the user for one.
 
 ## Workflow
 
