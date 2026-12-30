@@ -87,7 +87,7 @@ Breaking one of these is a bug even when every test passes.
 Maintainers only. Versions follow SemVer; before 1.0, a breaking spec or CLI change bumps the minor version.
 
 1. Open a pull request `chore: release vX.Y.Z` that bumps `version` in `Cargo.toml` and updates `Cargo.lock` (`cargo check`). Run `cargo test --release --locked`, since CI tests the dev profile. Merge once CI passes and so do the five `build` jobs, which are not required checks.
-2. Pull `main` and tag the merged commit: `git tag -a vX.Y.Z -m vX.Y.Z && git push origin vX.Y.Z`. `release.yml` first checks that the tag is `v` + the `Cargo.toml` version, that `Cargo.lock` agrees and that the commit is on `main`; then it cross-compiles the five binaries on Linux and publishes them with `SHA256SUMS`, a build provenance attestation and git-cliff release notes.
+2. Pull `main` and tag the merged commit: `git tag -a vX.Y.Z -m vX.Y.Z && git push origin vX.Y.Z`. `release.yml` checks that the tag is `v` + the `Cargo.toml` version, that `Cargo.lock` agrees and that the commit is on `main`, and cross-compiles the five binaries on Linux. Once all of that passes it publishes them with `SHA256SUMS`, a build provenance attestation and git-cliff release notes.
 3. A pre-release carries its suffix in both places: `version = "X.Y.Z-rc.N"` and the tag `vX.Y.Z-rc.N`. It is published as a pre-release, never as the latest release, and stable release notes skip it. Release one first after a change to how `release.yml` publishes: only a tag runs that job.
 4. `v*` tags cannot be moved or deleted (a repository ruleset); a broken release is fixed by the next version, not by re-tagging.
 5. A new platform goes into `release.yml`, the README's asset table and the install scripts together.
