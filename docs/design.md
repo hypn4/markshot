@@ -137,7 +137,7 @@ Blur and highlight read the input image's pixels, never another annotation's.
 - Randomness (hand-drawn jitter, mosaic partitions) comes from a xorshift-multiply generator seeded per annotation, so it never changes between runs.
 - tiny-skia is built without its default features, so it has no SIMD paths, and with `no-std-float`, so its float functions come from the `libm` crate; the renderer's own trigonometry and powers use `libm` as well. With the platform's libm, curves clipped at the image edge differed by a pixel between macOS and Linux.
 - The PNG encoder's settings are fixed, and the output carries only the pixels, the input's pHYs and its iCCP.
-- The golden images and the determinism probe hash were recorded on macOS arm64. CI runs the whole test suite on Linux x86_64, so the two must draw the same bytes. The release workflow cross-compiles every platform's binary on Linux with `cargo zigbuild`; it also does so, without publishing, on pull requests that change the dependencies, the toolchain or the workflow. The macOS, Windows and arm64 binaries are not run before they are published.
+- The golden images and the determinism probe hash were recorded on macOS arm64. CI runs the whole test suite on Linux x86_64, so the two must draw the same bytes. The release workflow cross-compiles every platform's binary on Linux: `cargo zigbuild` links the Linux and macOS ones, Rust's own linker and C runtime the Windows ones. It also does so, without publishing, on pull requests that change the dependencies, the toolchain or the workflow. The macOS, Windows and arm64 binaries are not run before they are published.
 
 ## Colour handling
 

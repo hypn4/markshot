@@ -59,10 +59,9 @@ jobs:
           fi
           echo "$TAG: Cargo.toml and Cargo.lock agree, and the commit is on main"
 
-  # cargo-zigbuild links with zig, which carries the C runtimes of Linux, macOS and Windows, so
-  # every platform builds on Linux and all of them at once. Build jobs only read the repository
-  # and hand the binary over as an artifact; no build cache is used, so a release never depends
-  # on cache contents.
+  # Every platform cross-compiles on Linux, all at once. Build jobs only read the repository and
+  # hand the binary over as an artifact; no build cache is used, so a release never depends on
+  # cache contents.
   build:
     name: build (${{ matrix.target }})
     permissions:
@@ -85,19 +84,32 @@ jobs:
       - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
         with:
           cache: false
-      - name: Install zig
-        run: |
-          python3 -m venv "$RUNNER_TEMP/zig"
-          "$RUNNER_TEMP/zig/bin/pip" install --no-deps cargo-zigbuild==0.25.1 ziglang==0.17.1
-          echo "$RUNNER_TEMP/zig/bin" >> "$GITHUB_PATH"
-      - name: Build
+      # zig links these, because it carries the system libraries of Linux and macOS.
+      - name: Build for Linux or macOS
+        if: ${{ !matrix.exe }}
         run: |
           rustup target add "$TARGET"
-          cargo zigbuild --release --locked --target "$TARGET$GLIBC"
+          python3 -m venv "$RUNNER_TEMP/zig"
+          "$RUNNER_TEMP/zig/bin/pip" install --no-deps cargo-zigbuild==0.25.1 ziglang==0.17.1
+          PATH="$RUNNER_TEMP/zig/bin:$PATH" \
+            cargo zigbuild --release --locked --target "$TARGET$GLIBC"
         env:
           TARGET: ${{ matrix.target }}
           GLIBC: ${{ matrix.glibc }}
           MACOSX_DEPLOYMENT_TARGET: "11.0"
+      # Rust's own linker and C runtime link these. rustup offers that runtime, `rust-mingw`, only
+      # on Windows, so it is unpacked by hand. `crt-static` puts libunwind into the binary.
+      - name: Build for Windows
+        if: ${{ matrix.exe }}
+        run: |
+          rustup target add "$TARGET"
+          version=$(rustc --version | cut -d' ' -f2)
+          curl -fsSL "https://static.rust-lang.org/dist/rust-mingw-$version-$TARGET.tar.xz" |
+            tar -xJ -C "$(rustc --print sysroot)" --strip-components=2 --wildcards '*/rust-mingw/lib'
+          cargo build --release --locked --target "$TARGET"
+        env:
+          TARGET: ${{ matrix.target }}
+          RUSTFLAGS: -C linker=rust-lld -C link-self-contained=yes -C target-feature=+crt-static
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: markshot-${{ matrix.target }}
