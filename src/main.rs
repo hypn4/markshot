@@ -96,6 +96,7 @@ fn run(cmd: &Cmd) -> Result<(), Error> {
 
 /// Draws the spec on the input, writes the PNG, then prints the report.
 fn render(input: &Path, spec: &Path, out: &Path, dpr: Option<f64>) -> Result<(), Error> {
+    keep_input(input, out)?;
     let src = decode_png(&fs::read(input).map_err(file_error(input))?)?;
     let spec = Spec::from_json(&read_spec(spec)?)?;
     let (png, report) = markshot::render::render(src, &spec, dpr)?;
@@ -105,10 +106,26 @@ fn render(input: &Path, spec: &Path, out: &Path, dpr: Option<f64>) -> Result<(),
 
 /// Draws the grid on the input, or on the part `region` gives, and writes the PNG.
 fn grid(input: &Path, out: &Path, step: Option<u32>, region: Option<&str>) -> Result<(), Error> {
+    keep_input(input, out)?;
     let region = region.map(parse_region).transpose()?;
     let src = decode_png(&fs::read(input).map_err(file_error(input))?)?;
     let png = markshot::grid::grid(src, step, region)?;
     fs::write(out, png).map_err(file_error(out))
+}
+
+/// Refuses an `out` that leads to the input: every later render starts from the original.
+///
+/// # Errors
+/// [`Error::Spec`] at `--out` when both paths name the same file.
+fn keep_input(input: &Path, out: &Path) -> Result<(), Error> {
+    // A path without a file has no canonical form, so a new output never matches.
+    match (fs::canonicalize(input), fs::canonicalize(out)) {
+        (Ok(input), Ok(out)) if input == out => Err(Error::Spec {
+            path: "--out".to_owned(),
+            message: "must not name the input image, which would be overwritten".to_owned(),
+        }),
+        _ => Ok(()),
+    }
 }
 
 /// `X,Y,W,H` as four whole numbers.

@@ -401,6 +401,39 @@ fn other_colour_profiles_warn() {
 }
 
 #[test]
+fn the_output_cannot_overwrite_the_input() {
+    // Every later render starts from the original, so `-o` naming it is refused, however the
+    // path is spelled, and the file keeps its bytes.
+    let dir = work_dir("the_output_cannot_overwrite_the_input");
+    let input = write_fixture(&dir);
+    let before = fs::read(&input).unwrap();
+    let name = input.file_name().unwrap();
+    let detour = dir.join("..").join(dir.file_name().unwrap()).join(name);
+    let spec = json!({"annotations": [{"type": "rect", "rect": [100, 100, 200, 80]}]});
+    for out in [&input, &detour] {
+        let grid = cargo_bin_cmd!("markshot")
+            .arg("grid")
+            .args([&input, Path::new("-o"), out])
+            .output()
+            .expect("markshot runs");
+        for output in [render(&input, out, &spec, &[]), grid] {
+            assert_eq!(
+                output.status.code(),
+                Some(1),
+                "{}: {output:?}",
+                out.display()
+            );
+            assert!(output.stdout.is_empty(), "{output:?}");
+            assert_eq!(
+                String::from_utf8_lossy(&output.stderr),
+                "error: --out: must not name the input image, which would be overwritten\n"
+            );
+            assert!(fs::read(&input).unwrap() == before, "the input changed");
+        }
+    }
+}
+
+#[test]
 fn crop_writes_only_that_part_and_round_trips() {
     // `"crop": [100, 50, 200, 120]` on the 600×400 fixture writes a 200×120 PNG whose pixels
     // are the full render's from (100, 50), with the DPI kept; the report still describes the

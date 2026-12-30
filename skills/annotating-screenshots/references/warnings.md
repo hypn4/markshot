@@ -28,4 +28,4 @@ An invalid spec exits with code 1, writes no PNG, and prints one line to stderr:
 error: <path>: <message>
 ```
 
-`<path>` locates the problem: a field such as `annotations[0].size`, a whole annotation such as `annotations[2]` (a value of the wrong type), `spec` (an unknown top-level or `coords` field), `dpr`, or a file that couldn't be read. Fix that value and run again. A malformed command line also exits with code 1, with the CLI's usage message.
+`<path>` locates the problem: a field such as `annotations[0].size`, a whole annotation such as `annotations[2]` (a value of the wrong type), `spec` (an unknown top-level or `coords` field), `dpr`, `--out` (it names the input image; write to a new file), or a file that couldn't be read. Fix that value and run again. A malformed command line also exits with code 1, with the CLI's usage message.
