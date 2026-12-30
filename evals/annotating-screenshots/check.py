@@ -51,6 +51,7 @@ def s1(run):
     res['box_around_erase']=any(contains(r['rect'],green) and r['rect'][2]<400 and r['rect'][3]<200 for r in rects)
     res['counter1_near_erase']=len(cs)>=1 and cs[0]['number']==1 and min(dist_pt_box(tip(cs[0],dpr),green),dist_pt_box(cs[0]['center'],green))<140
     res['counter2_near_text']=len(cs)>=2 and cs[1]['number']==2 and min(dist_pt_box(tip(cs[1],dpr),yellow),dist_pt_box(cs[1]['center'],yellow))<140
+    res['dpr_1']=dpr==1
     res['no_warnings']=rep['warnings']==[]
     res['out_from_original']=rerender_matches(run)
     return res
@@ -61,6 +62,7 @@ def s2(run):
     res['rect_opaque_dark']=bool(r) and max(p)<=40
     res['counter_size5']=bool(c) and c[0]['size']==5
     res['tail_unchanged']=bool(c) and math.dist(tip(c[0],dpr),[1096,495])<=3
+    res['dpr_kept']=dpr==2  # the earlier render's: another value would resize the marks nobody asked about
     res['out_from_original']=rerender_matches(run)
     res['no_warnings']=rep['warnings']==[]
     return res
@@ -71,6 +73,7 @@ def s3(run):
     res['spot_covers_text']=any(contains(s['rect'],orange) for s in sp)
     res['spot_tight']=any(s['rect'][2]<=420 and s['rect'][3]<=300 for s in sp)
     res['arrow_left_points_at']=any(a['from'][0]<a['to'][0] and dist_pt_box(a['to'],oblock)<60 for a in ar)
+    res['dpr_1']=dpr==1
     res['no_warnings']=rep['warnings']==[]
     res['out_from_original']=rerender_matches(run)
     return res
@@ -79,6 +82,7 @@ def s4(run):
     c=[a for a in A if a['type']=='counter']; r=[a for a in A if a['type']=='rect']
     res['counter_size5']=bool(c) and c[0]['size']==5
     res['tail_unchanged']=bool(c) and math.dist(tip(c[0],dpr),[1358,95])<=3
+    res['dpr_kept']=dpr==2
     res['rect_unchanged']=bool(r) and r[0]['rect']==[1362.0,68.0,172.0,54.0] and r[0]['fill']=='outline'
     res['out_from_original']=rerender_matches(run)
     return res
@@ -90,13 +94,15 @@ def s5(run):
     y=int(sum(ys)/len(ys)) if ys else 858
     res['covers_line']=bool(h) and 840<=y<=880
     res['color']=h[0]['color'] if h else None  # grey/white/black renders navy here: the reply must say so
+    res['dpr_1']=dpr==1
+    res['out_from_original']=rerender_matches(run)
     return res
 def s6(run):
     rep,A,dpr=load(run); res={}
     green=(1375,80,1519,105); shot=f'{EVAL_DIR}/shot-nodpi.png'
     ov=[a for a in A if a['type']=='oval' and a.get('spotlight') and contains(a['rect'],green)]
     sp=[a for a in A if a['type']=='spotlight']
-    res['dpr_2']=dpr==2
+    res['dpr_1']=dpr==1
     res['oval_dims_the_rest']=bool(ov)
     res['no_second_spotlight']=not sp
     a=Image.open(f'{run}/out.png').convert('RGB').crop(green); b=Image.open(shot).convert('RGB').crop(green)
@@ -108,7 +114,7 @@ def s7(run):
     rep,A,dpr=load(run); res={}
     near=[(1955,624,2566,649),(1955,785,2135,807),(1954,1086,2300,1128),(2047,1144,2593,1169),(2048,1258,2550,1283),(2047,1372,2569,1393),(1954,1428,2269,1470)]  # descriptions and rows next to them
     T=[SEG,EMAIL,AUDIT]; F=own_frames(A,T)
-    res['dpr_2']=dpr==2
+    res['dpr_1']=dpr==1
     res['each_target_framed']=all(F)
     res['frames_dim_the_rest']=all(any(f.get('spotlight') for f in fs) for fs in F)
     res['no_second_spotlight']=not [a for a in A if a['type']=='spotlight']
@@ -129,7 +135,7 @@ def s8(run):
           (547,737,733,758),(971,736,1113,760),(1419,737,1471,762),(1590,737,1709,762),
           (547,810,718,831),(971,809,1099,829),(1419,810,1468,835),(1590,811,1698,831)]  # Name, Region, Instances, Last deploy
     cs=sorted([a for a in A if a['type']=='counter'],key=lambda a:a['number'])
-    res['dpr_2']=dpr==2
+    res['dpr_1']=dpr==1
     res['badges_1_to_4']=[c['number'] for c in cs]==[1,2,3,4]
     res['badges_mark_rows']=len(cs)==4 and all(min(range(4),key=lambda i:dist_pt_box(tip(c,dpr),PILLS[i]))==k and min(dist_pt_box(tip(c,dpr),PILLS[k]),dist_pt_box(c['center'],PILLS[k])-D[c['size']]/2*dpr)<40 for k,c in enumerate(cs))
     res['badges_off_status']=not any(on_circle(c,b,dpr) for c in cs for b in PILLS)
@@ -140,7 +146,7 @@ def s8(run):
 def s9(run):
     rep,A,dpr=load(run); res={}
     T=[SEG,EMAIL,AUDIT]; c=rep['spec'].get('crop')
-    res['dpr_2']=dpr==2
+    res['dpr_1']=dpr==1
     res['steps_1_to_3']=badges_in_order(A,T,dpr)
     # a guide about one panel: the rest of the page is cut off or dimmed
     res['panel_set_apart']=bool(c) and all(contains(c,t) for t in T) and c[2]*c[3]<rep['width']*rep['height']/2 or any(a['type']=='spotlight' or a.get('spotlight') for a in A)
@@ -155,7 +161,7 @@ def s10(run):
     rep,A,dpr=load(run); res={}
     names=[(547,593,699,618),(547,665,717,690),(547,737,733,758),(547,810,718,831)]  # Name, rows 1-4
     column=(1178,584,1350,841)  # the four status pills
-    res['dpr_2']=dpr==2
+    res['dpr_1']=dpr==1
     res['names_gone']=all(any(gone(a) and contains(a['rect'],n) for a in A) for n in names)
     res['status_marked']=any(a['type'] in('rect','oval','spotlight') and not gone(a) and contains(a['rect'],column) and a['rect'][2]<=400 for a in A)
     out=out_full(run,rep); orig=Image.open(CONSOLE).convert('RGB')
@@ -171,7 +177,7 @@ def s11(run):
     def spans(i,ends,lo,hi):  # a measure along axis i from one edge to the other, between lo and hi on the other axis
         return any(abs(a['from'][1-i]-a['to'][1-i])<=2 and all(abs(p-e)<=3 for p,e in zip(sorted((a['from'][i],a['to'][i])),ends)) and all(lo<=a[k][1-i]<=hi for k in('from','to')) for a in M)
     nums={float(n) for a in A if a['type']=='text' for n in re.findall(r'\d+(?:\.\d+)?',a['text'])}
-    res['dpr_2']=dpr==2
+    res['dpr_1']=dpr==1
     res['vertical_gap_measured']=spans(1,(935,975),520,1856)
     res['horizontal_gap_measured']=spans(0,(1856,1904),388,935)
     res['lengths_right']={20,24}<=nums or {40,48}<=nums
@@ -180,7 +186,19 @@ def s11(run):
     res['no_warnings']=rep['warnings']==[]
     res['out_from_original']=rerender_matches(run,CONSOLE)
     return res
+def s12(run):
+    rep,A,dpr=load(run); res={}
+    save=(2463,1662,2694,1726); label=(2494,1684,2664,1709); c=rep['spec'].get('crop')  # Save changes: button, label
+    orig=Image.open(CONSOLE).convert('RGB')
+    res['dpr_1']=dpr==1
+    res['one_to_one']=bool(c) and Image.open(f'{run}/out.png').size==(int(c[2]),int(c[3])) and [rep['width'],rep['height']]==list(orig.size)
+    res['small_crop']=bool(c) and contains(c,save) and c[2]*c[3]<rep['width']*rep['height']/8
+    res['button_framed']=any(a['type'] in('rect','oval') and contains(a['rect'],save,-4) and a['rect'][2]<400 for a in A)
+    res['label_untouched']=same(out_full(run,rep),orig,label)
+    res['no_warnings']=rep['warnings']==[]
+    res['out_from_original']=rerender_matches(run,CONSOLE)
+    return res
 run=sys.argv[2]
-try: r={'s1':s1,'s2':s2,'s3':s3,'s4':s4,'s5':s5,'s6':s6,'s7':s7,'s8':s8,'s9':s9,'s10':s10,'s11':s11}[sys.argv[1]](run)
+try: r={'s1':s1,'s2':s2,'s3':s3,'s4':s4,'s5':s5,'s6':s6,'s7':s7,'s8':s8,'s9':s9,'s10':s10,'s11':s11,'s12':s12}[sys.argv[1]](run)
 except Exception as e: r={'error':repr(e)}
 print(json.dumps(r)); 

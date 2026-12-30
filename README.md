@@ -179,7 +179,7 @@ Inspect the agent's tool log for a successful read of this skill's `SKILL.md`. A
 
 ### What is in the skill?
 
-- **`SKILL.md`:** the render-and-fix workflow, a five-line plan that decides which tools an image needs, coordinates and common mistakes.
+- **`SKILL.md`:** the render-and-fix workflow, a rule that keeps the screenshot 1:1 and `dpr` at 1 unless you ask otherwise, a five-line plan that decides which tools an image needs, coordinates and common mistakes.
 - **`references/`:** every tool with an example, recipes for common purposes, the spec details and defaults, and what each warning means. The agent reads these only when it needs them.
 
 ## How is it developed and released?
