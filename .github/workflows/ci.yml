@@ -50,6 +50,8 @@ jobs:
           cache-save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
+      # fuzz/ is a workspace of its own, which the other commands skip.
+      - run: cargo check --locked --manifest-path fuzz/Cargo.toml --target-dir target
       - run: cargo doc --locked --no-deps --document-private-items
         env:
           RUSTDOCFLAGS: -D warnings
