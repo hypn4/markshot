@@ -200,8 +200,8 @@ Inspect the agent's tool log for a successful read of this skill's `SKILL.md`. A
 
 ### What is in the skill?
 
-- **`SKILL.md`:** the render-and-fix workflow, coordinates, a tool picker and common mistakes.
-- **`references/`:** [optional area capture](skills/annotating-screenshots/references/capture.md), every tool with an example, the spec details and defaults, and what each warning means. The agent reads these only when it needs them.
+- **`SKILL.md`:** the render-and-fix workflow, a five-line plan that decides which tools an image needs, coordinates and common mistakes.
+- **`references/`:** [optional area capture](skills/annotating-screenshots/references/capture.md), every tool with an example, recipes for common purposes, the spec details and defaults, and what each warning means. The agent reads these only when it needs them.
 
 ## How is it developed and released?
 
