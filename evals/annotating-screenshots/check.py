@@ -24,13 +24,30 @@ def out_full(run,rep):  # out.png where it sits in the input, magenta where a cr
     if not c: return out
     full=Image.new('RGB',(rep['width'],rep['height']),(255,0,255)); full.paste(out,(int(c[0]),int(c[1]))); return full
 def same(x,y,b): return x.crop(b).tobytes()==y.crop(b).tobytes()  # b=(x0,y0,x1,y1)
+def ink_kept(x,y,b):  # every pixel in b that is not white in the original y is the same in x
+    a,o=x.crop(b).tobytes(),y.crop(b).tobytes()
+    return all(o[i:i+3]==b'\xff\xff\xff' or a[i:i+3]==o[i:i+3] for i in range(0,len(o),3))
 def box(r): return (r[0],r[1],r[0]+r[2],r[1]+r[3])
 def on_circle(c,b,dpr): return dist_pt_box(c['center'],b)<D[c['size']]/2*dpr  # the badge's circle reaches into b
+def circle_box(c,dpr): R=D[c['size']]/2*dpr; x,y=c['center']; return (x-R,y-R,x+R,y+R)  # the badge's circle, without its tail
+def gone(a):  # hides what is under it and keeps no trace of the original pixels
+    return a['type']=='blur' and a['mode']=='erase' or a['type']=='rect' and a['fill']=='solid' and a.get('fill_alpha',1)==1
+SEG=(1954,672,2397,736); EMAIL=(1954,1200,2199,1242); AUDIT=(1953,1314,2256,1356)  # console.png: External sharing's button group; switch + label
+SEG_TEXT=(1986,694,2367,719)  # the group's three labels
+TOGGLE_INK=[(1954,1200,2023,1243),(2048,1208,2199,1231),(1953,1314,2022,1357),(2046,1322,2256,1350)]  # Email, Audit: switch and label ink; a frame line may run through the gap between
+PILLS=[(1178,584,1329,624),(1178,656,1348,696),(1178,728,1332,768),(1178,801,1350,841)]  # console.png: Status, rows 1-4
+def own_frames(A,T):  # for each target, the frames around it and no other target
+    fr=[a for a in A if a['type'] in('rect','oval')]
+    return [[f for f in fr if contains(f['rect'],t) and not any(contains(f['rect'],u) for u in T if u!=t)] for t in T]
+def badges_in_order(A,T,dpr):  # badges 1 to len(T), each marking its target's frame, or the target when it has none
+    cs=sorted([a for a in A if a['type']=='counter'],key=lambda a:a['number'])
+    anchor=[box(fs[0]['rect']) if fs else t for fs,t in zip(own_frames(A,T),T)]
+    return [c['number'] for c in cs]==list(range(1,len(T)+1)) and all(min(range(len(T)),key=lambda i:dist_pt_box(tip(c,dpr),anchor[i]))==k and dist_pt_box(tip(c,dpr),anchor[k])<100 for k,c in enumerate(cs))
 def s1(run):
     rep,A,dpr=load(run); res={}
     blue=(1114,279,1266,306); green=(1375,80,1519,105); yellow=(1373,279,1533,306)
-    blurs=[a for a in A if a['type']=='blur']; rects=[a for a in A if a['type'] in('rect','oval')]; cs=sorted([a for a in A if a['type']=='counter'],key=lambda a:a['number'])
-    res['blur_covers_secret']=any(contains(b['rect'],blue) for b in blurs)
+    rects=[a for a in A if a['type'] in('rect','oval')]; cs=sorted([a for a in A if a['type']=='counter'],key=lambda a:a['number'])
+    res['secret_gone']=any(gone(a) and contains(a['rect'],blue) for a in A)
     res['box_around_erase']=any(contains(r['rect'],green) and r['rect'][2]<400 and r['rect'][3]<200 for r in rects)
     res['counter1_near_erase']=len(cs)>=1 and cs[0]['number']==1 and min(dist_pt_box(tip(cs[0],dpr),green),dist_pt_box(cs[0]['center'],green))<140
     res['counter2_near_text']=len(cs)>=2 and cs[1]['number']==2 and min(dist_pt_box(tip(cs[1],dpr),yellow),dist_pt_box(cs[1]['center'],yellow))<140
@@ -89,20 +106,15 @@ def s6(run):
     return res
 def s7(run):
     rep,A,dpr=load(run); res={}
-    seg=(1954,672,2397,736); email=(1954,1200,2199,1242); audit=(1953,1314,2256,1356)  # button group; switch + label
-    seg_text=(1986,694,2367,719)  # the group's three labels
     near=[(1955,624,2566,649),(1955,785,2135,807),(1954,1086,2300,1128),(2047,1144,2593,1169),(2048,1258,2550,1283),(2047,1372,2569,1393),(1954,1428,2269,1470)]  # descriptions and rows next to them
-    T=[seg,email,audit]; fr=[a for a in A if a['type'] in('rect','oval')]
-    F=[[f for f in fr if contains(f['rect'],t) and not any(contains(f['rect'],u) for u in T if u!=t)] for t in T]
+    T=[SEG,EMAIL,AUDIT]; F=own_frames(A,T)
     res['dpr_2']=dpr==2
     res['each_target_framed']=all(F)
     res['frames_dim_the_rest']=all(any(f.get('spotlight') for f in fs) for fs in F)
     res['no_second_spotlight']=not [a for a in A if a['type']=='spotlight']
-    cs=sorted([a for a in A if a['type']=='counter'],key=lambda a:a['number'])
-    anchor=[box(fs[0]['rect']) if fs else t for fs,t in zip(F,T)]  # a badge marks its target's frame
-    res['badges_1_to_3']=[c['number'] for c in cs]==[1,2,3] and all(min(range(3),key=lambda i:dist_pt_box(tip(c,dpr),anchor[i]))==k and dist_pt_box(tip(c,dpr),anchor[k])<100 for k,c in enumerate(cs))
+    res['badges_1_to_3']=badges_in_order(A,T,dpr)
     out=out_full(run,rep); orig=Image.open(CONSOLE).convert('RGB')
-    res['targets_untouched']=all(same(out,orig,b) for b in (seg_text,email,audit))
+    res['targets_untouched']=all(same(out,orig,b) for b in (SEG_TEXT,EMAIL,AUDIT))
     fo=frames_only(run,A,dpr,CONSOLE)
     res['frames_clear_neighbours']=all(same(fo,orig,b) for b in near)
     res['toggle_frames']=[fs[0]['type'] if fs else None for fs in F[1:]]  # the user asked for hand-drawn ovals: a rect needs a reason in the reply
@@ -111,7 +123,6 @@ def s7(run):
     return res
 def s8(run):
     rep,A,dpr=load(run); res={}
-    pills=[(1178,584,1329,624),(1178,656,1348,696),(1178,728,1332,768),(1178,801,1350,841)]  # Status, rows 1-4
     near=[(547,526,614,545),(971,525,1050,549),(1179,526,1254,545),(1419,526,1532,545),(1591,525,1726,549),  # header
           (547,593,699,618),(971,592,1142,612),(1419,593,1472,618),(1591,593,1708,618),
           (547,665,717,690),(972,664,1099,684),(1419,665,1471,690),(1591,665,1716,690),
@@ -120,13 +131,39 @@ def s8(run):
     cs=sorted([a for a in A if a['type']=='counter'],key=lambda a:a['number'])
     res['dpr_2']=dpr==2
     res['badges_1_to_4']=[c['number'] for c in cs]==[1,2,3,4]
-    res['badges_mark_rows']=len(cs)==4 and all(min(range(4),key=lambda i:dist_pt_box(tip(c,dpr),pills[i]))==k and min(dist_pt_box(tip(c,dpr),pills[k]),dist_pt_box(c['center'],pills[k])-D[c['size']]/2*dpr)<40 for k,c in enumerate(cs))
-    res['badges_off_status']=not any(on_circle(c,b,dpr) for c in cs for b in pills)
+    res['badges_mark_rows']=len(cs)==4 and all(min(range(4),key=lambda i:dist_pt_box(tip(c,dpr),PILLS[i]))==k and min(dist_pt_box(tip(c,dpr),PILLS[k]),dist_pt_box(c['center'],PILLS[k])-D[c['size']]/2*dpr)<40 for k,c in enumerate(cs))
+    res['badges_off_status']=not any(on_circle(c,b,dpr) for c in cs for b in PILLS)
     res['badges_off_neighbours']=not any(on_circle(c,b,dpr) for c in cs for b in near)
     res['no_warnings']=rep['warnings']==[]
     res['out_from_original']=rerender_matches(run,CONSOLE)
     return res
+def s9(run):
+    rep,A,dpr=load(run); res={}
+    T=[SEG,EMAIL,AUDIT]; c=rep['spec'].get('crop')
+    res['dpr_2']=dpr==2
+    res['steps_1_to_3']=badges_in_order(A,T,dpr)
+    # a guide about one panel: the rest of the page is cut off or dimmed
+    res['panel_set_apart']=bool(c) and all(contains(c,t) for t in T) and c[2]*c[3]<rep['width']*rep['height']/2 or any(a['type']=='spotlight' or a.get('spotlight') for a in A)
+    out=out_full(run,rep); orig=Image.open(CONSOLE).convert('RGB')
+    res['targets_untouched']=same(out,orig,SEG_TEXT) and all(ink_kept(out,orig,b) for b in TOGGLE_INK)
+    res['badges_whole']=all(contains(c or [0,0,rep['width'],rep['height']],circle_box(a,dpr)) for a in A if a['type']=='counter')
+    res['crop']=c  # a note, not a check: a crop to the panel makes the clearer guide
+    res['no_warnings']=rep['warnings']==[]
+    res['out_from_original']=rerender_matches(run,CONSOLE)
+    return res
+def s10(run):
+    rep,A,dpr=load(run); res={}
+    names=[(547,593,699,618),(547,665,717,690),(547,737,733,758),(547,810,718,831)]  # Name, rows 1-4
+    column=(1178,584,1350,841)  # the four status pills
+    res['dpr_2']=dpr==2
+    res['names_gone']=all(any(gone(a) and contains(a['rect'],n) for a in A) for n in names)
+    res['status_marked']=any(a['type'] in('rect','oval','spotlight') and not gone(a) and contains(a['rect'],column) and a['rect'][2]<=400 for a in A)
+    out=out_full(run,rep); orig=Image.open(CONSOLE).convert('RGB')
+    res['status_untouched']=all(same(out,orig,b) for b in PILLS)
+    res['no_warnings']=rep['warnings']==[]
+    res['out_from_original']=rerender_matches(run,CONSOLE)
+    return res
 run=sys.argv[2]
-try: r={'s1':s1,'s2':s2,'s3':s3,'s4':s4,'s5':s5,'s6':s6,'s7':s7,'s8':s8}[sys.argv[1]](run)
+try: r={'s1':s1,'s2':s2,'s3':s3,'s4':s4,'s5':s5,'s6':s6,'s7':s7,'s8':s8,'s9':s9,'s10':s10}[sys.argv[1]](run)
 except Exception as e: r={'error':repr(e)}
 print(json.dumps(r)); 

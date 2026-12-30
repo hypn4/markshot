@@ -1,6 +1,6 @@
 # Tools
 
-Each example is a complete spec for an 800×600 screenshot. `markshot schema` lists every field, its range and its default.
+Each example is a complete spec for an 800×600 screenshot at dpr 2. `markshot schema` lists every field, its range and its default. Which tool to use is decided in [Plan the image](../SKILL.md#plan-the-image); this page covers each tool's options.
 
 ## Contents
 
@@ -12,11 +12,20 @@ Each example is a complete spec for an 800×600 screenshot. `markshot schema` li
 - [counter: numbered step badges](#counter-numbered-step-badges)
 - [line: a straight line](#line-a-straight-line)
 - [text: a short label](#text-a-short-label)
-- [Combining tools: hide private data, then number the steps](#combining-tools-hide-private-data-then-number-the-steps)
+- [Recipes: whole images for common purposes](#recipes-whole-images-for-common-purposes)
 
 ## arrow: point at something
 
-`style`: `shaped` (default, a filled tapered arrow), `sketch` (hand-drawn), `line` and `double`. `variant` 0–3 picks the `shaped` outline. `via` is a point the arrow curves through. When `via` bends it strongly, a `shaped` arrow overshoots `to` slightly, so leave a few pixels of room past the target.
+`from` is the tail and `to` the tip. Start in empty space and end at the target's edge, so that the arrow covers no text.
+
+| `style` | Use it for |
+|---|---|
+| `shaped` (default), a filled tapered arrow | pointing at one target; `variant` 0–3 picks the outline |
+| `line`, a thin shaft with one head | linking two things, or a long or narrow path |
+| `double`, a head at both ends | two things that affect each other |
+| `sketch`, hand-drawn | a hand-drawn look, with `sketch` frames |
+
+`via` is a point the arrow curves through. When `via` bends it strongly, a `shaped` arrow overshoots `to` slightly, so leave a few pixels of room past the target. To measure a gap, use a [line](#line-a-straight-line).
 
 ```json
 {"annotations": [
@@ -28,13 +37,20 @@ Each example is a complete spec for an 800×600 screenshot. `markshot schema` li
 
 ## rect / oval: frame something
 
-`fill`: `sketch` (default, a hand-drawn border; use it when the user asks for a hand-drawn look), `outline` (a clean border; use it for a plain "box"), `semi` (a border plus a fill at `fill_alpha`, default 0.4) and `solid` (an opaque box: use it with `"color": "#000000"` to redact). Shapes whose shorter side is 40 px or less get a plain border even with `sketch`. An oval is a squircle that touches the middle of each side of `rect`, fuller than a true ellipse.
+| `fill` | Use it for |
+|---|---|
+| `outline`, a clean border | any plain "box"; name it, since it is not the default |
+| `sketch` (default), a hand-drawn border | a hand-drawn look the user asks for, and ovals that circle something |
+| `semi`, a border plus a fill at `fill_alpha` (default 0.4) | tinting an area that stays readable |
+| `solid`, an opaque box | hiding what is under it; `"color": "#000000"` redacts |
+
+Shapes whose shorter side is 40 px or less get a plain border even with `sketch`. An oval is a squircle that touches the middle of each side of `rect`, fuller than a true ellipse.
 
 To circle something, give the oval `around`: the target's box `[x, y, width, height]`, instead of `rect`. markshot then sizes the oval itself, so that its line, hand-drawn wobble included, clears the box and crosses as little nearby text and as few borders as it can; the stdout spec gives the `rect` it chose. Use `around` whenever the oval circles a target, and above all in dense lists, where a description line sits right under a toggle. In such a list the oval it picks can be long and run past a panel's edge; that is the room it found between the lines of text, so keep it rather than resizing the oval by hand, which brings the line back onto the text. Leave `size` and `seed` out: markshot then also picks the thickest line and the hand-drawn wobble that fit, and the stdout spec records them. If no oval fits, the render warns; then frame the target with a `rect` instead. Aim a badge at the oval's end, the left or right edge of the `rect` in the stdout spec, not at the target inside it. Give `rect` only to place an oval exactly, for example when editing an earlier render's stdout spec.
 
 ```json
 {"annotations": [
-  {"type": "rect", "rect": [80, 60, 260, 120]},
+  {"type": "rect", "rect": [80, 60, 260, 120], "fill": "outline"},
   {"type": "oval", "rect": [420, 60, 260, 120], "fill": "outline"},
   {"type": "oval", "around": [440, 330, 200, 40]},
   {"type": "rect", "rect": [80, 300, 260, 120], "fill": "semi", "color": "#2E7CF6"}
@@ -52,30 +68,39 @@ To circle something, give the oval `around`: the target's box `[x, y, width, hei
 
 ## blur: hide private data
 
-`mode`: `gaussian` (default, a smooth Gaussian blur whose radius grows with `size`, clamped to `rect` so adjacent UI does not bleed in), `pixelate` (a mosaic whose block size grows with `size`), or `erase` (paints the area over with the colours along its border; best for text on a flat background). Cover the whole text with a few pixels to spare. A blur always reads the original pixels and is drawn first, under every other annotation.
+| `mode` | Use it for |
+|---|---|
+| `erase` | any private value whose rect has all four edges on one flat colour. It is painted from the colours along those edges only, so nothing of the value is left; `size` does nothing |
+| `gaussian` (default) and `pixelate` | a blurred or mosaic look the user asks for by name. Both are mixed from the original pixels, so the value can stay readable, above all below `size` 2, or be worked out later: never for a password, key or token |
+
+Over any other background, hide a private value with an opaque box: a `rect` with `"fill": "solid"` and `"color": "#000000"`.
+
+`gaussian` is a smooth blur whose radius grows with `size`, clamped to `rect` so that adjacent UI does not bleed in; `pixelate` is a mosaic whose block size grows with `size`. Cover the whole value with a few pixels to spare on every side, and every other copy of it in the image. In a table hide cell by cell: the edges of a rect over a whole column cross the row lines. A blur always reads the original pixels, stays inside its `rect` and is drawn first, under every other annotation.
 
 ```json
 {"annotations": [
-  {"type": "blur", "rect": [100, 80, 300, 40]},
-  {"type": "blur", "rect": [100, 160, 300, 40], "mode": "pixelate"},
-  {"type": "blur", "rect": [100, 240, 300, 40], "mode": "erase"}
+  {"type": "blur", "rect": [100, 80, 300, 40], "mode": "erase"},
+  {"type": "rect", "rect": [100, 160, 300, 40], "fill": "solid", "color": "#000000"},
+  {"type": "blur", "rect": [100, 240, 300, 40], "mode": "pixelate"},
+  {"type": "blur", "rect": [100, 320, 300, 40]}
 ]}
 ```
 
 ## highlight: mark text like a highlighter
 
-`from`/`to` draws a straight stroke, `points` a polyline; a single point draws a dot. The blend follows the background's brightness: multiply on light backgrounds, translucent on mid and dark ones. Pass the plain base colour (default `#FFF68D`), not a pre-darkened one. On mid and dark backgrounds the colour is drawn fully saturated, so grey, white or black come out navy there: pick a hue. `cap` 0–3 picks the end shape.
+`from`/`to` draws a straight stroke, `points` a polyline; a single point draws a dot. Run the stroke through the vertical middle of the text line, from its first letter to its last, with one `highlight` for each line of a wrapped sentence. Pick `size` by the line spacing ([points per size](spec.md#size-and-dpr)): a stroke wider than that covers parts of the lines above and below. The blend follows the background's brightness: multiply on light backgrounds, translucent on mid and dark ones. Pass the plain base colour (default `#FFF68D`), not a pre-darkened one. On mid and dark backgrounds the colour is drawn fully saturated, so grey, white or black come out navy there: pick a hue. `cap` picks the end shape: 0 round, 1 flat round, 2 notched, 3 double lobe (default).
 
 ```json
 {"annotations": [
-  {"type": "highlight", "from": [100, 100], "to": [400, 100]},
+  {"type": "highlight", "from": [190, 100], "to": [566, 100], "size": 0},
+  {"type": "highlight", "from": [86, 140], "to": [290, 140], "size": 0},
   {"type": "highlight", "points": [[100, 300], [250, 320], [400, 300]], "color": "#A6F68D", "size": 4}
 ]}
 ```
 
 ## spotlight: dim everything except an area
 
-The whole image is dimmed with black at the top-level `spotlight_dim` (default 0.214; try 0.4 for a stronger effect), and every spotlight cuts a hole in it. Overlapping holes merge. `shape` is `rect` (rounded, the default) or `oval`; `size` sets the border width, `0` for no border. A spotlight entirely outside the image is skipped, and then nothing is dimmed. To frame a target with a `rect` or `oval` and dim the rest, set `"spotlight": true` on the frame instead (see [rect / oval](#rect--oval-frame-something)).
+For an area that matters and gets no frame. The whole image is dimmed with black at the top-level `spotlight_dim` (default 0.214; try 0.4 for a stronger effect), and every spotlight cuts a hole in it. Overlapping holes merge. `shape` is `rect` (rounded, the default) or `oval`; `size` sets the border width, `0` for no border. A spotlight entirely outside the image is skipped, and then nothing is dimmed. To frame a target with a `rect` or `oval` and dim the rest, set `"spotlight": true` on the frame instead (see [rect / oval](#rect--oval-frame-something)).
 
 ```json
 {"spotlight_dim": 0.4, "annotations": [
@@ -86,7 +111,13 @@ The whole image is dimmed with black at the top-level `spotlight_dim` (default 0
 
 ## counter: numbered step badges
 
-`at` is the point the badge's tail marks; the badge sits 1.65 radii away, opposite the tail. `angle` is the tail's direction in degrees: 0 right, 90 down, 135 down-left (the default). `style` is `bubble` (default), `pin` or `circle`; a `circle` has no tail and is centred on `at`. `center` places the badge itself instead of `at`. `number` defaults to one more than the largest so far. The badge diameter for `size` 0–7 is 22, 28, 36, 48, 64, 84, 112, 150 points. `"ring": true` adds a white ring outside the badge, a twelfth of its diameter wide: use it when a badge sits on a frame line or on a background of its own colour, for example a `circle` centred on a box's corner.
+| `style` | Use it for |
+|---|---|
+| `bubble` (default), a rounded tail | a step, beside its target |
+| `pin`, a pointed tail | one exact spot, such as a point on a chart or map |
+| `circle`, no tail, centred on `at` | a badge centred on a frame's corner, with `ring`; on the middle of an edge it would hide that side of the frame |
+
+`at` is the point the badge's tail marks; the badge sits 1.65 radii away, opposite the tail. `angle` is the tail's direction in degrees: 0 right, 90 down, 135 down-left (the default). `center` places the badge itself instead of `at`. `number` defaults to one more than the largest so far. The badge diameter for `size` 0–7 is 22, 28, 36, 48, 64, 84, 112, 150 points. `"ring": true` adds a white ring outside the badge, a twelfth of its diameter wide: use it when a badge sits on a frame line or on a background of its own colour, for example a `circle` centred on a box's corner.
 
 Long numbers shrink inside the circular body; increasing the badge's `size` also scales its base text, so choose `size` for the badge's footprint, not as a workaround for overflowing digits. Clipping checks include the tail and white ring. A visible tail or ring is kept even when the circle is off-image, with a clipping warning.
 
@@ -104,18 +135,34 @@ To keep a badge off the thing it points at, aim the tail from the empty side: a 
 
 ## line: a straight line
 
-`dash` makes it dashed. `start_cap` and `end_cap` are each `none` (default), `arrow` or `bullet`.
+| To show | Fields |
+|---|---|
+| a gap or a size | `"arrow"` for both caps, from edge to edge, `size` 0 or 1 so that the heads fit the gap |
+| an alignment | `"dash": true` along the shared edge, running past both things |
+| a division | no caps |
+| two end points | `"bullet"` for both caps |
+
+Each cap is `none` (default), `arrow` or `bullet`. To point at something, use an [arrow](#arrow-point-at-something). To compare two gaps, draw one line across each. Give a length in points, which is image pixels divided by `dpr`, since design tools count in those.
 
 ```json
 {"annotations": [
+  {"type": "line", "from": [300, 180], "to": [460, 180], "start_cap": "arrow", "end_cap": "arrow", "size": 1},
+  {"type": "text", "at": [334, 120], "text": "80 pt"},
   {"type": "line", "from": [100, 300], "to": [700, 300], "dash": true},
-  {"type": "line", "from": [100, 400], "to": [700, 400], "start_cap": "bullet", "end_cap": "arrow"}
+  {"type": "line", "from": [100, 420], "to": [700, 420], "start_cap": "bullet", "end_cap": "bullet"}
 ]}
 ```
 
 ## text: a short label
 
-`at` is the top-left corner of the text's box; `\n` starts a new line. `style` is `label` (default: white or black text on a rounded plate in `color`) or `plain` (text in `color` with a contrasting halo). `size` 0–7 picks 10, 12, 14, 16, 20, 24, 32 or 40 points. Only Latin, Greek and Cyrillic characters can be drawn; text in other scripts, such as Korean, is an error, so write the label in English or leave it to the surrounding document. Keep labels to a few words, and pair one with a counter or arrow rather than covering the target.
+`at` is the top-left corner of the text's box; `\n` starts a new line. `size` 0–7 picks 10, 12, 14, 16, 20, 24, 32 or 40 points.
+
+| `style` | Use it for |
+|---|---|
+| `label` (default), white or black text on a rounded plate in `color` | most labels, since it reads on any background |
+| `plain`, text in `color` with a contrasting halo | a spot where a plate would cover something |
+
+Keep labels to a few words, and pair one with a counter or arrow rather than covering the target. Only Latin, Greek and Cyrillic characters can be drawn; any other script, such as Korean, is an error at `text`. When the user asks for such words on the image, draw a short English version and say so. In a guide, number the marks with `counter` and explain each number in your reply.
 
 ```json
 {"annotations": [
@@ -124,17 +171,84 @@ To keep a badge off the thing it points at, aim the tail from the empty side: a 
 ]}
 ```
 
-## Combining tools: hide private data, then number the steps
+## Recipes: whole images for common purposes
 
-These coordinates were read off a 400×300 view of the 800×600 screenshot, hence `scaled`. Each badge marks the left edge of its frame with its tail pointing right, so it sits beside the frame instead of covering it.
+Each recipe is a filled-in plan and its spec. Keep the structure and replace the targets. The labels are for readers of English; for a script markshot can't draw, follow the Words lines of the plan table instead.
+
+### A guide for one panel
+
+```text
+Hide:  none
+Show:  crop to the panel; dim the rest: yes
+Mark:  Show previews row: rect, Sound row: rect, Save button: rect
+Order: 1 Show previews row, 2 Sound row, 3 Save button
+Words: none
+```
+
+```json
+{"crop": [60, 40, 700, 560], "annotations": [
+  {"type": "rect", "id": "previews", "rect": [198, 164, 420, 56], "fill": "outline", "spotlight": true},
+  {"type": "rect", "id": "sound", "rect": [198, 262, 420, 64], "fill": "outline", "spotlight": true},
+  {"type": "rect", "id": "save", "rect": [472, 422, 136, 68], "fill": "outline", "spotlight": true},
+  {"type": "counter", "id": "step-1", "at": [196, 192], "angle": "auto"},
+  {"type": "counter", "id": "step-2", "at": [196, 294], "angle": "auto"},
+  {"type": "counter", "id": "step-3", "at": [470, 456], "angle": "auto"}
+]}
+```
+
+### A screenshot safe to publish
+
+```text
+Hide:  e-mail address: erase, avatar: black rect
+Show:  whole page; dim the rest: yes
+Mark:  status column: rect
+Order: none
+Words: none
+```
+
+These coordinates were read off a 400×300 view of the 800×600 screenshot, hence `scaled`.
 
 ```json
 {"coords": {"space": "scaled", "width": 400, "height": 300}, "annotations": [
-  {"type": "blur", "id": "email", "rect": [40, 30, 160, 20]},
-  {"type": "blur", "id": "token", "rect": [40, 60, 220, 20], "mode": "erase"},
-  {"type": "rect", "id": "settings", "rect": [250, 120, 110, 40], "fill": "outline"},
-  {"type": "counter", "id": "step-1", "at": [248, 140], "angle": 0},
-  {"type": "rect", "id": "save", "rect": [250, 220, 110, 40], "fill": "outline"},
-  {"type": "counter", "id": "step-2", "at": [248, 240], "angle": 0}
+  {"type": "rect", "id": "avatar", "rect": [18, 18, 44, 44], "fill": "solid", "color": "#000000"},
+  {"type": "blur", "id": "email", "rect": [72, 42, 130, 18], "mode": "erase"},
+  {"type": "rect", "id": "status", "rect": [290, 96, 80, 144], "fill": "outline", "spotlight": true}
+]}
+```
+
+### A bug report
+
+```text
+Hide:  none
+Show:  whole page; dim the rest: no
+Mark:  header total: oval, footer total: oval
+Order: none
+Words: "Totals differ" beside the footer total
+```
+
+```json
+{"annotations": [
+  {"type": "oval", "id": "header-total", "around": [598, 228, 100, 28]},
+  {"type": "oval", "id": "footer-total", "around": [598, 362, 100, 28]},
+  {"type": "text", "id": "note", "at": [300, 358], "text": "Totals differ"}
+]}
+```
+
+### One control changes another
+
+```text
+Hide:  none
+Show:  whole page; dim the rest: no
+Mark:  Show weather row: rect, weather widget: rect, row to widget: line arrow
+Order: none
+Words: "Off hides this" beside the widget
+```
+
+```json
+{"annotations": [
+  {"type": "rect", "id": "toggle", "rect": [50, 192, 298, 56], "fill": "outline"},
+  {"type": "rect", "id": "widget", "rect": [492, 192, 256, 216], "fill": "outline"},
+  {"type": "arrow", "id": "effect", "style": "line", "from": [352, 220], "to": [488, 260]},
+  {"type": "text", "id": "note", "at": [516, 428], "text": "Off hides this"}
 ]}
 ```

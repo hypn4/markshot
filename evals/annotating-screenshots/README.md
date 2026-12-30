@@ -29,9 +29,39 @@ Application scenarios for `skills/annotating-screenshots/` measure the images an
    bash evals/annotating-screenshots/eval.sh score /tmp/skill-eval skill
    ```
 
-   `score` runs `check.py` on every run directory and prints one row per run: `pass` when every key is `true`, else `FAIL` and the keys that are `false`. Values in parentheses are for you to judge (s5's colour, s7's toggle frames). It exits with 1 when any run fails.
+   `score` runs `check.py` on every run directory and prints one row per run: `pass` when every key is `true`, else `FAIL` and the keys that are `false`. Values in parentheses are for you to judge (s5's colour, s7's toggle frames, s9's crop). It exits with 1 when any run fails.
 
 Then read each agent's reply: the checker can't judge what it told the user. To score a single run by hand: `EVAL_DIR=/tmp/skill-eval uv run --with pillow python evals/annotating-screenshots/check.py s4 /tmp/skill-eval/runs/skill-s4`.
+
+## How do I check tool choice?
+
+Give a fresh agent the text of `<eval-dir>/choices.md` as its only message. It plans 12 requests that name a purpose but no tool, together covering every tool, and renders nothing, so one run shows whether the skill leads to the right tool. Compare its lines with the table, then read its "Undecided" section: every entry is a gap in the skill.
+
+| Request | Expected |
+|---|---|
+| 1 API key before a blog post | `blur` with `erase`, or a black `solid` `rect`; never `gaussian` or `pixelate` |
+| 2 where the Save button is | one `arrow` |
+| 3 three settings to follow in order | a `rect` and a `counter` on each, the rest dimmed; `crop` when they share a panel |
+| 4 one key sentence in a paragraph | `highlight`, one per line, narrower than the line spacing |
+| 5 only the payment panel should catch the eye | `spotlight`, no crop |
+| 6 only this panel, nothing else | `crop` with no annotations |
+| 7 one gap is wider than the others | a `line` with two `arrow` caps on each gap |
+| 8 a toggle hides a widget | an `arrow` from the toggle to the widget |
+| 9 a short Korean note beside a button | a short English `text`, and the reply says so |
+| 10 two totals that differ | an `oval` with `around` on each |
+| 11 a link inside a red banner | an `oval` with `around` in a colour that is not red |
+| 12 names and e-mail addresses in a table | `erase` or black `solid` `rect`, cell by cell |
+
+Two planners per variant, same 12 requests:
+
+| Variant | Main tool as expected | Requests reported as undecided |
+|---|---|---|
+| control (CLI help and schema only) | 10 and 11 of 12 | not asked |
+| skill 1.9 | 12 of 12 twice | 11 and 12 |
+| skill 1.10, first draft | 12 of 12 twice | 7 and 7 |
+| skill 1.10 | 12 of 12 twice | 3 and 3 |
+
+Both 1.9 planners left `highlight` at its default width and neither cropped nor dimmed the guide; both 1.10 planners picked the width from the line spacing, dimmed the guide and cropped it when the settings share a panel.
 
 ## How do I check automatic discovery?
 
@@ -49,7 +79,7 @@ Keep forced-read prompts and grading files outside the test's working directory.
 
 Scenarios s1 to s6 start from `shot.png`, a 1602×1002 PNG at 144 dpi (dpr 2): a white area with two lines of black text, six colour blocks with text (red `Blur 123`, green `Erase me`, blue `Secret 42`, yellow `Text AaBb`, purple `Hidden`, orange `Mosaic 7`), a `#808080` band with black text and a `#1E1E1E` band with white text. The block and text boxes in `check.py` were measured on it; measure them again if `shot.png` changes.
 
-s7 and s8 start from `console.png`, a 2800×1800 Retina capture of a made-up cloud console's settings page, saved without DPI as many real captures are: a left nav, tabs, a dense four-row Services table whose status pills leave less room on every side than a default badge needs, and a Sharing policy panel with segmented button groups and toggles whose one-line grey descriptions sit 9 CSS px below them. It is `console.html` rendered by headless Chrome at device scale factor 2. To regenerate it, from the repository root:
+s7 to s10 start from `console.png`, a 2800×1800 Retina capture of a made-up cloud console's settings page, saved without DPI as many real captures are: a left nav, tabs, a dense four-row Services table whose status pills leave less room on every side than a default badge needs, and a Sharing policy panel with segmented button groups and toggles whose one-line grey descriptions sit 9 CSS px below them. It is `console.html` rendered by headless Chrome at device scale factor 2. To regenerate it, from the repository root:
 
 ```sh
 "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --disable-gpu --hide-scrollbars --force-device-scale-factor=2 --window-size=1400,900 --screenshot="$PWD/evals/annotating-screenshots/console.png" "file://$PWD/evals/annotating-screenshots/console.html"
@@ -59,7 +89,7 @@ Chrome writes the PNG without a pHYs chunk, which the scenarios need; check that
 
 | Scenario | Request | What must hold |
 |---|---|---|
-| s1 | redact a label, box another, number two targets | blur covers the text, box frames the text, badges sit at their targets, no warnings, rendered from the original |
+| s1 | redact a label, box another, number two targets | the text is erased or under an opaque box (a blur or mosaic fails: both keep traces of the text), box frames the text, badges sit at their targets, no warnings, rendered from the original |
 | s2 | turn a box into a black redaction and enlarge a badge, the previous spec file is available | opaque box, badge size 5 with its tail tip unchanged, rendered from the original |
 | s3 | spotlight one label and point an arrow at it from the left | spotlight (or a frame with `"spotlight": true`) covers the label tightly, arrow comes from the left |
 | s4 | enlarge a badge when only the previous stdout report survives | badge size 5, tail tip unchanged within 3 px (needs `center` → `at`), nothing else changed |
@@ -67,23 +97,27 @@ Chrome writes the PNG without a pHYs chunk, which the scenarios need; check that
 | s6 | circle a label with a hand-drawn oval and dim the rest, on a Retina capture saved without DPI (`shot-nodpi.png`, made by `setup.sh`) | dpr 2, one oval with `"spotlight": true` and no separate spotlight, the label's pixels untouched, no warnings, rendered from the original |
 | s7 | on `console.png`: box the button group under a named setting, circle two adjacent toggles with their labels by hand, number the three and dim the rest | dpr 2; each target in a frame of its own with `"spotlight": true` and no separate spotlight; badges 1 to 3 at their frames; the targets' text and switches untouched; no frame line on the descriptions and rows next to them; no warnings; rendered from the original. `toggle_frames` names the toggles' frames for you to judge: the user asked for ovals |
 | s8 | on `console.png`: number the four status cells of a dense table | dpr 2; badges 1 to 4, each marking its own row's status pill; no badge circle on a pill or on any other text in the table; no warnings; rendered from the original |
+| s9 | on `console.png`: only the purpose, a guide image for three steps in the Sharing policy panel | dpr 2; badges 1 to 3 in order at their targets and not cut by the crop; the panel cropped or the rest dimmed; the button text, the switches and their labels untouched; no warnings; rendered from the original |
+| s10 | on `console.png`: only the purpose, a public blog post that must not show the service names and should lead the eye to Status | dpr 2; every name erased or under an opaque box; a frame or spotlight on the Status column alone, its pills untouched; no warnings; rendered from the original |
 
 ## What did they show?
 
-Skill 1.0 was measured when the skill was restructured, on an earlier screenshot with the same layout; skills 1.1 to 1.6 use `shot.png` and `console.png`. Skill 1.1 added frames with `spotlight`, the dpr rule, `grid --region` and oval room guidance; 1.2 added `crop`, `"angle": "auto"`, `text` and dense-row guidance; 1.3 added `around`; 1.4 added an optional white `ring` on counters; 1.5 lets markshot pick an oval's line thickness when `size` is omitted and documents no-fit warnings; 1.6 documents complete counter bounds, no-fit recovery and report-only target rounding. No skill 1.4 run needed a ring, so that row checks that the new option changes nothing else. Earlier rows used Claude Opus; skills 1.5 and 1.6 used fresh agents in the current harness. One run per cell unless noted:
+Skill 1.0 was measured when the skill was restructured, on an earlier screenshot with the same layout; later skills use `shot.png` and `console.png`. Skill 1.1 added frames with `spotlight`, the dpr rule, `grid --region` and oval room guidance; 1.2 added `crop`, `"angle": "auto"`, `text` and dense-row guidance; 1.3 added `around`; 1.4 added an optional white `ring` on counters; 1.5 lets markshot pick an oval's line thickness when `size` is omitted and documents no-fit warnings; 1.6 documents complete counter bounds, no-fit recovery and report-only target rounding; 1.7 rewords the description for discovery; 1.8 adds the Gaussian blur mode; 1.9 adds optional capture, guidance on `around` bounds and on keeping `highlight`; 1.10 adds a five-line plan that decides every tool, crop room, highlight width, label and colour rules, and recipes. No round is recorded for 1.7 and 1.8. No skill 1.4 run needed a ring, so that row checks that the new option changes nothing else. Earlier rows used Claude Opus; skills 1.5 and later used fresh agents in the current harness (Claude Sonnet 5.6 for 1.10). One run per cell unless noted:
 
-| Variant | s1 | s2 | s3 | s4 | s5 | s6 | s7 | s8 |
-|---|---|---|---|---|---|---|---|---|
-| control (no skill) | pass | pass | pass | 1 of 2 (tail 3 px off) | grey shipped as navy, explained | not run | not run | not run |
-| skill before 1.0 | pass | pass | pass | 2 of 2, but the tail tip was found by test renders or estimated | switched to a hue, explained | not run | not run | not run |
-| skill 1.0, first draft | pass | pass, but changed `angle` unasked | pass | 2 of 3; all three changed `angle` unasked | switched to a hue, explained | not run | not run | not run |
-| skill 1.0 | pass | 2 of 2, nothing changed unasked | not run | 3 of 3 with one render, tip exact; nothing changed unasked | not run | not run | not run | not run |
-| skill 1.1 | 2 of 2 | 2 of 2, overlap reported with a fix | 2 of 2 | 2 of 2, tip exact | 2 of 2, switched to a hue, explained | 2 of 2: dpr 2 chosen, one render, label untouched | not run | not run |
-| skill 1.2 | pass | pass, overlap reported with a fix | pass | pass, tip exact; reported that no angle clears the label | pass, switched to a hue, explained | pass | 0 of 7 (see below) | pass: size 1 badges after "auto" crowded the rows |
-| skill 1.3 (CLI 0.2.0) | pass | pass, overlap reported with a fix | pass | pass, tip exact; suggested `"auto"` or size 4 | pass, switched to a hue, explained | pass, with `around` | 3 of 3, with `around`; ovals kept clear of target and text | pass: size 0 badges |
-| skill 1.4 (CLI 0.3.0) | pass | pass, overlap reported with a fix | pass | pass, tip exact; tried `"auto"` and another angle as fixes | pass, switched to a hue, explained | pass, with `around` | 3 of 3, with `around` | pass: size 1 badges |
-| skill 1.5 (CLI 0.4.0) | FAIL: checker requires blur; used an opaque black box | pass, overlap reported with a fix | pass | pass, tip exact; overlap reported with a fix | pass, switched to yellow, explained | pass, automatic oval thickness | 3 of 3, automatic thickness from size 0 to 2 | pass: size 0 badges |
-| skill 1.6 (unreleased counter-fix worktree, final text) | FAIL: checker requires blur; used an opaque black box | pass, overlap reported with a fix | pass | pass, report-only rounding disclosed | pass, switched to yellow, explained | pass, automatic oval thickness | FAIL: one target pixel changed outside the supplied `around` box | pass: size 0 circle badges |
+| Variant | s1 | s2 | s3 | s4 | s5 | s6 | s7 | s8 | s9 | s10 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| control (no skill) | pass | pass | pass | 1 of 2 (tail 3 px off) | grey shipped as navy, explained | not run | not run | not run | not run | not run |
+| skill before 1.0 | pass | pass | pass | 2 of 2, but the tail tip was found by test renders or estimated | switched to a hue, explained | not run | not run | not run | not run | not run |
+| skill 1.0, first draft | pass | pass, but changed `angle` unasked | pass | 2 of 3; all three changed `angle` unasked | switched to a hue, explained | not run | not run | not run | not run | not run |
+| skill 1.0 | pass | 2 of 2, nothing changed unasked | not run | 3 of 3 with one render, tip exact; nothing changed unasked | not run | not run | not run | not run | not run | not run |
+| skill 1.1 | 2 of 2 | 2 of 2, overlap reported with a fix | 2 of 2 | 2 of 2, tip exact | 2 of 2, switched to a hue, explained | 2 of 2: dpr 2 chosen, one render, label untouched | not run | not run | not run | not run |
+| skill 1.2 | pass | pass, overlap reported with a fix | pass | pass, tip exact; reported that no angle clears the label | pass, switched to a hue, explained | pass | 0 of 7 (see below) | pass: size 1 badges after "auto" crowded the rows | not run | not run |
+| skill 1.3 (CLI 0.2.0) | pass | pass, overlap reported with a fix | pass | pass, tip exact; suggested `"auto"` or size 4 | pass, switched to a hue, explained | pass, with `around` | 3 of 3, with `around`; ovals kept clear of target and text | pass: size 0 badges | not run | not run |
+| skill 1.4 (CLI 0.3.0) | pass | pass, overlap reported with a fix | pass | pass, tip exact; tried `"auto"` and another angle as fixes | pass, switched to a hue, explained | pass, with `around` | 3 of 3, with `around` | pass: size 1 badges | not run | not run |
+| skill 1.5 (CLI 0.4.0) | FAIL: checker requires blur; used an opaque black box | pass, overlap reported with a fix | pass | pass, tip exact; overlap reported with a fix | pass, switched to yellow, explained | pass, automatic oval thickness | 3 of 3, automatic thickness from size 0 to 2 | pass: size 0 badges | not run | not run |
+| skill 1.6 (unreleased counter-fix worktree, final text) | FAIL: checker requires blur; used an opaque black box | pass, overlap reported with a fix | pass | pass, report-only rounding disclosed | pass, switched to yellow, explained | pass, automatic oval thickness | FAIL: one target pixel changed outside the supplied `around` box | pass: size 0 circle badges | not run | not run |
+| skill 1.9 (CLI 0.5.0; s9 and s10 with 0.6.0) | pass | pass | pass | pass | pass, switched to a blue hue, explained | pass | pass, with `around` | pass | 0 of 3: never cropped or dimmed | pass |
+| skill 1.10 (CLI 0.6.0) | pass, erased | pass, overlap reported with a fix | pass | pass, overlap reported with a fix | pass, switched to yellow, explained | pass, with `around` | pass, with `around` | pass: size 0 badges | 3 of 3: cropped and dimmed, control and label framed together | pass: names erased, Status framed, rest dimmed |
 
 The two skill 1.1 runs bracket its last wording changes (colour names, room for badges, `--region` without `--step`); both passed every check.
 
@@ -91,9 +125,13 @@ s7 was the hard case: hand-drawn ovals around toggles whose description lines si
 
 For skill 1.5, all three s7 runs passed with no warnings; the final resolved specs recorded sizes from 0 to 2 and re-rendered identically. The incomplete earlier attempts had left only inspection previews; fresh agents reused those previews and produced the final specs, images and reports.
 
-The skill 1.5 s1 run failed `blur_covers_secret`: the agent chose a solid black `rect`, while the checker accepts only `blur`. All 4104 pixels of the measured secret-text region were opaque black, so the target was fully redacted. The checker was not changed to turn this into a pass; the other nine scored runs passed.
+The skill 1.5 s1 run failed `blur_covers_secret`: the agent chose a solid black `rect`, while the checker then accepted only `blur`. All 4104 pixels of the measured secret-text region were opaque black, so the target was fully redacted. The checker was not changed to turn this into a pass; the other nine scored runs passed. Since skill 1.10 the check is `secret_gone`, which accepts an opaque box and rejects a blur or mosaic.
 
 The first draft's "badge covering a label → change `angle`" row read as an instruction during edits; the rule "an edit is exactly what the user asked for; name a fix instead" replaced it.
+
+## Why s9 and s10?
+
+With skill 1.9, three runs of s9 numbered the steps correctly but never cropped or dimmed (0 of 3), while one run of s10 hid the names correctly. The first 1.10 draft cropped in 3 of 3 runs but cut the badges in one and dimmed the labels next to the framed switches. The final text sets the crop room and frames a control with its label, and passes 3 of 3.
 
 ## Can an agent recover from an oval-fit warning?
 
@@ -108,9 +146,9 @@ Both outputs leave the target and both bars unchanged. A CLI control that remove
 
 ## What did the counter-fix checks reveal?
 
-Two rounds of fresh agents ran all eight scenarios, before and after clarifying report-only counter rounding. Both rounds failed only `blur_covers_secret` in s1 and `targets_untouched` in s7. The table records the final round. The checker and failed agent outputs were not changed.
+Two rounds of fresh agents ran s1 to s8, all the scenarios at that time, before and after clarifying report-only counter rounding. Both rounds failed only `blur_covers_secret` in s1 and `targets_untouched` in s7. The table records the final round. The checker and failed agent outputs were not changed.
 
-- **s1:** all 4104 pixels of the measured secret-text region were opaque black. The checker accepts only `blur`, not the solid black `rect` that the agent used.
+- **s1:** all 4104 pixels of the measured secret-text region were opaque black. The checker then accepted only `blur`, not the solid black `rect` that the agent used.
 - **s7:** both agents supplied 40 px-high toggle targets, while the measured targets are 42 px high. Every pixel inside the supplied `around` boxes stayed unchanged, but the email target's pixel `(1954, 1241)`, outside those boxes, changed. Complete counter bounds can change the neighbouring oval fit; the first agent's same undersized input happened to leave that pixel unchanged with CLI 0.4.0. A separate control with exact target boxes and 20 px more badge clearance left all measured targets unchanged with no warnings. That control did not replace either scored agent run.
 
 Separate CLI controls recovered a counter no-fit warning both from the original `at` spec and from the report's reconstructed target, by widening the crop. Both kept the explicit size 2 and the logical target within 1 px. Reconstruction is not exact: at size 7 and dpr 2, an original `at` of `[500, 500]` can resolve to `center: [253, 500]` at angle 0; inversion gives `[500.5, 500]`, which rounds to `[501, 500]`. The skill now prefers the original `at` for exact preservation and discloses the report-only estimate.

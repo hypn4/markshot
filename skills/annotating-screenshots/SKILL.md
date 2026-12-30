@@ -1,10 +1,10 @@
 ---
 name: annotating-screenshots
-description: Use when the user wants markshot CLI annotations on a screenshot or PNG (arrows, boxes, ovals, private-data blur, erase or redaction, highlights, spotlights, numbered counters or badges, text labels or lines), edits to earlier annotations, or to capture a screen region for annotation, even without naming markshot. Not for installation-only help or image-format conversion.
+description: Use when the user wants markshot CLI annotations on a screenshot or PNG (arrows, boxes, ovals, private-data blur, erase or redaction, highlights, spotlights, numbered counters or badges, text labels, lines or a crop), says only what the image is for (a how-to guide, a bug report, a version safe to publish), changes earlier annotations, or wants a screen region captured for annotation, even without naming markshot. Not for installation-only help or image-format conversion.
 compatibility: Requires the markshot CLI on PATH (0.5.0 or later for PNG annotation, 0.6.0 or later for optional capture), macOS, Linux or Windows, a POSIX-style shell for the examples, and the ability to view PNG images.
 metadata:
   cli: markshot
-  version: "1.9"
+  version: "1.10"
 ---
 
 # Annotating screenshots
@@ -27,36 +27,69 @@ Copy this checklist and tick it off:
 
 ```
 - [ ] 1. Image size: echo '{"annotations": []}' | markshot render in.png --spec - -o /tmp/size.png   (prints width, height, dpr; a "no DPI" warning means you set "dpr", see references/spec.md)
-- [ ] 2. Locate each target. Unsure? markshot grid in.png -o grid.png, then read the labels; on a large screenshot add --region X,Y,W,H around the target to read it at full size.
-- [ ] 3. Write the spec (Pick a tool, below) and render it from the ORIGINAL input.
-- [ ] 4. View out.png at every target and read every warning. Zoom in with markshot grid out.png --region X,Y,W,H -o check.png: the lines show how much room is left.
-- [ ] 5. Something off? Edit the stdout spec (Fixing a render, below) and render again from the original.
+- [ ] 2. View in.png and write its plan, all five lines (Plan the image, below).
+- [ ] 3. Locate each target. Unsure? markshot grid in.png -o grid.png, then read the labels; on a large screenshot add --region X,Y,W,H around the target to read it at full size.
+- [ ] 4. Write the spec the plan describes and render it from the ORIGINAL input to a new file.
+- [ ] 5. View out.png at every target and read every warning. Zoom in with markshot grid out.png --region X,Y,W,H -o check.png: the lines show how much room is left.
+- [ ] 6. Something off? Edit the stdout spec (Fixing a render, below) and render again from the original.
+- [ ] 7. Hid something? Zoom in to see that nothing of it is left, then delete the copies that still show it (size.png, grid.png).
 ```
+
+## Plan the image
+
+Write all five lines before the spec. The spec then draws what they name and nothing else.
+
+```
+Hide:  <private value, every copy of it>: <tool>, ... | none
+Show:  whole page | crop to <part>; dim the rest: yes | no
+Mark:  <target>: <tool>, ... | none
+Order: 1 <target>, 2 <target>, ... | none
+Words: "<label>" beside <target>, ... | none
+```
+
+- **The request names its marks** ("box Save", "an arrow to the total"): those marks are the plan. Use the table only for what the request leaves open.
+- **The request says only what the image is for** ("make a guide", "show this bug", "I'm posting this"): decide every line from the table, and tell the user what you chose.
+- **Something else looks worth marking or hiding:** leave it out of the image and mention it in your reply.
+- **The user wants a change to an earlier render:** skip the plan and go to [Fixing a render](#fixing-a-render).
+
+| Line | When | Use |
+|---|---|---|
+| Hide | a private value, and all four edges of its rect lie on one flat colour | `blur`: `rect`, `"mode": "erase"` |
+| | a private value over anything else | `rect`: `"fill": "solid"`, `"color": "#000000"` |
+| | the user asks for a blur or a mosaic by name, and it is no password, key or token | `blur`: `"mode": "gaussian"` or `"pixelate"` |
+| Show | the user wants marks on the screenshot | the whole page |
+| | a guide about one panel or dialog, or "only this part" | top-level `crop`: `[x, y, width, height]`, the whole panel and at least `60 * dpr` px beyond every marked target, so that no badge is cut |
+| | a guide, or one thing to see before everything else | dim the rest: `"spotlight": true` on every `rect` and `oval` in the Mark line; when dimming alone is enough, Mark is `none` and the tool is a `spotlight`: `rect`, `shape`, top-level `spotlight_dim` |
+| Mark | a control, field, row, column or panel | `rect`: `"fill": "outline"`, around the control and its label together |
+| | one number, word, icon or link among other content, or "circle it" | `oval`: `around`, the target's box; no `size` |
+| | where one thing is on the page | `arrow`: `from` empty space, `to` the target's edge |
+| | a sentence or phrase in running text | `highlight`: `from`, `to` through the middle of the line, one per line; `size` as below |
+| | one thing that changes or leads to another | `arrow`: `from` the first, `to` the second; `via` takes it around content |
+| | a gap, a size, an alignment or a division | `line`: `from`, `to`; both caps `"arrow"` to measure, `dash` along a shared edge, no caps to divide |
+| Order | steps, or several marks your reply refers to | `counter`: `at` the mark's edge, `"angle": "auto"`, which finds a side with room inside the crop or warns |
+| Words | a few words would explain a mark, in Latin, Greek or Cyrillic letters | `text`: `at` (top-left corner) beside the mark, `text` |
+| | the same, for readers of a script markshot can't draw, such as Korean | no `text`: a `counter` on each mark, and the words for each number in your reply |
+| | the user asks for words on the image in such a script | `text` in short English, and say so in your reply |
+
+Every tool's options and an example, and whole images for common purposes: [references/tools.md](references/tools.md).
+
+### Size and colour
+
+`size` 2 is the default and suits most marks at any `dpr`. Two cases need another size, and some backgrounds another colour:
+
+- **`highlight` in running text:** the widest that is narrower than the line spacing, measured from baseline to baseline. `size` 0 to 3 are 14, 20, 28 and 38 points wide, and a point is `dpr` pixels: lines 40 px apart at dpr 2 are 20 points apart, so use `size` 0.
+- **`counter` in a dense table or list:** 0 or 1.
+- **Colour:** the default red suits most screenshots. On a red or orange background use a hue that stands out from it, such as `#FFDC2C`.
+
+Points per `size` for every tool: [references/spec.md](references/spec.md).
 
 ## Coordinates
 
 - Pixels of the input image; origin top-left, y grows down. A point is `[x, y]`, a rect `[x, y, width, height]`.
 - Numbers read off `grid` labels are already image pixels: use them as they are. With `--region`, leave out `--step`: the default keeps the labels apart.
-- For `around`, measure the entire target, including faint antialiased edges, on the ORIGINAL PNG, not the grid. If estimating, expand each side by one logical pixel (`dpr` image pixels), staying within the frame. Compare with the original to verify every pixel in the protected area is unchanged. Correct the bounds rather than tuning seeds.
+- For `around`, give the target's whole box, faint antialiased edges included. Read it off `grid --region`, then widen each side by `dpr` pixels, since a grid line can hide the outermost ones. If the oval's line touches the target in step 5, widen the box; leave `seed` alone.
 - Coordinates estimated on a downscaled view (many image viewers shrink large screenshots; compare the width you saw with step 1): add `"coords": {"space": "scaled", "width": W, "height": H}` with the size you saw.
 - Clipping, normalized coordinates, limits, draw order and dpr: [references/spec.md](references/spec.md).
-
-## Pick a tool
-
-| The user wants to… | `type` | Key fields |
-|---|---|---|
-| point at something | `arrow` | `from`, `to`; `via` to curve; `style` |
-| frame or circle something | `rect`, `oval` | `rect`, or for an oval `around` (the target's box; markshot sizes the oval and, with `size` left out, its line); `fill`: `sketch`, `outline`, `semi`, `solid` |
-| hide private data | `blur` | `rect`; `mode`: `gaussian`, `pixelate`, `erase` (an opaque box: `rect` with `"fill": "solid"`) |
-| mark text like a highlighter | `highlight` | `from`/`to`, or `points` |
-| focus on one area, dim the rest | `spotlight` | `rect`; `shape`; top-level `spotlight_dim` |
-| frame something and dim the rest | `rect`, `oval` | `"spotlight": true` on the frame, not a second spotlight |
-| number the steps | `counter` | `at` (where the tail points), `angle` (`"auto"` finds a free side); `style`; `number`; `ring` (a white ring, for a badge on a frame line) |
-| draw a line or divider | `line` | `from`, `to`; `dash`; `start_cap`, `end_cap` |
-| add a few words of explanation | `text` | `at` (top-left), `text`; `style`: `label`, `plain` (Latin, Greek and Cyrillic only) |
-| show only part of the screenshot | top-level `crop` | `[x, y, width, height]`, in the same coordinates ([references/spec.md](references/spec.md)) |
-
-Every tool's fields, behaviour and a working example: [references/tools.md](references/tools.md).
 
 ## Fixing a render
 
@@ -81,9 +114,14 @@ An invalid spec exits with code 1, writes nothing, and prints `error: <path>: <m
 |---|---|
 | Coordinates read on a downscaled view used as pixels: annotations land up-left of the target or are "entirely outside" | Add `scaled` coords with the viewed size, or take positions from `grid` |
 | Rendering onto the previous output | Always render from the original input |
-| A blur rect cut tight to the text | Leave a few pixels around it; use `erase` on flat backgrounds |
+| `-o` naming the input file: the original is overwritten without a warning | Write every render to a new file |
+| A badge or label cut off at the edge of the `crop`, without a warning | Leave `60 * dpr` px around the marks, and place badges with `"angle": "auto"`, which stays inside the crop or warns |
+| A private value under `gaussian` or `pixelate`: both are mixed from its pixels, so it can stay readable or be worked out | `erase`, or a black `solid` `rect` |
+| A rect that hides something cut tight to the text | Leave a few pixels around it on every side |
 | A grey, white or black highlighter on a mid or dark background renders navy | Keep `highlight`, not a filled rectangle. Pick a hue and tell the user the requested shade would render navy. |
 | Putting a blur last to draw it on top | Blurs are always drawn first, under everything |
 | A spotlight on the same area as a frame: a bright rim shows beside a hand-drawn line | One frame with `"spotlight": true` |
 | An oval's `rect` set to the target's box, or guessed around it: the line crosses the target's corners or the text next to it | Give `around` (the target's box) instead of `rect` |
 | Leaving dpr at 1 on a Retina capture without DPI: thin lines, small badges | Set `"dpr": 2` when the report warns about a missing DPI and the UI text is double size |
+| A `rect` without `fill` comes out hand-drawn | `"fill": "outline"` for a clean box |
+| `error: PNG: Invalid PNG signature`: the input is a JPEG, WebP or HEIC | Convert it to PNG at the same pixel size and use that as the original |
