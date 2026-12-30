@@ -9,6 +9,7 @@ markshot is a Rust CLI that draws screenshot annotations (arrows, boxes, ovals, 
 ```sh
 cargo fmt --check
 cargo clippy --locked --all-targets -- -D warnings
+cargo check --locked --manifest-path fuzz/Cargo.toml --target-dir target
 RUSTDOCFLAGS="-D warnings" cargo doc --locked --no-deps --document-private-items
 cargo test --locked
 ```
@@ -16,7 +17,17 @@ cargo test --locked
 - Release profile (what ships): `cargo test --release --locked`.
 - One test file or test: `cargo test --test golden`, `cargo test --test resolve counter_`.
 - Skill changes: `uvx --from skills-ref agentskills validate skills/annotating-screenshots`.
-- Fuzzing (nightly and `cargo install cargo-fuzz --locked`): `mkdir -p fuzz/corpus/decode_png && cargo +nightly fuzz run decode_png fuzz/corpus/decode_png fuzz/seeds/decode_png -- -max_total_time=180 -timeout=10` (or `render`). A crash or timeout gets a regression test in the main crate before its fix.
+- Fuzzing runs only locally, with nightly and `cargo install cargo-fuzz --locked`. Run it before a pull request that changes how a PNG or a spec is read, resolved or drawn, or that updates `png`, `serde_json` or `tiny-skia`. It takes a minute per target, and each run starts from the inputs the earlier ones left in `fuzz/corpus/`. A crash or timeout gets a regression test in the main crate before its fix.
+
+  ```sh
+  for t in decode_png render; do
+    mkdir -p "fuzz/corpus/$t"
+    PATH="$(dirname "$(rustup which --toolchain nightly cargo)"):$PATH" \
+      cargo fuzz run "$t" "fuzz/corpus/$t" "fuzz/seeds/$t" -- \
+      -max_total_time=60 -timeout=10 -rss_limit_mb=2048
+  done
+  ```
+
 - Skill evals: `bash evals/annotating-screenshots/eval.sh` with `setup`, `prompts` and `score`; you start one fresh agent per prompt in between ([steps](evals/annotating-screenshots/README.md#how-do-i-run-them)).
 - Try the CLI: `cargo run -- schema`, `cargo run -- grid in.png -o grid.png`, `cargo run -- render in.png --spec spec.json -o out.png`.
 
@@ -34,9 +45,9 @@ cargo test --locked
 | `tests/` | CLI, resolver, golden-image, determinism and skill-example tests |
 | `scripts/` | `install.sh` and `install.ps1`, published with every release; CI lints both and runs `install.sh` |
 | `assets/examples/` | The README's example images and the specs that drew them (`tests/readme_examples.rs` keeps the specs valid) |
-| `fuzz/` | `cargo fuzz` targets for PNG decoding and rendering, with their seed inputs |
+| `fuzz/` | `cargo fuzz` targets for PNG decoding and rendering, with their seed inputs; CI only compiles them |
 | `skills/annotating-screenshots/` | The Agent Skill shipped to users; `evals/` holds its scenarios |
-| `.github/workflows/` | `ci.yml` (lint and test on Linux), `release.yml` (`v*` tags: cross-compile and publish from Linux; pull requests that change the build: cross-compile only), `fuzz.yml` (weekly fuzzing) |
+| `.github/workflows/` | `ci.yml` (lint and test on Linux), `release.yml` (`v*` tags: cross-compile and publish from Linux; pull requests that change the build: cross-compile only) |
 
 ## Invariants
 
@@ -86,7 +97,7 @@ Breaking one of these is a bug even when every test passes.
 
 Maintainers only. Versions follow SemVer; before 1.0, a breaking spec or CLI change bumps the minor version.
 
-1. Open a pull request `chore: release vX.Y.Z` that bumps `version` in `Cargo.toml` and updates `Cargo.lock` (`cargo check`). Run `cargo test --release --locked`, since CI tests the dev profile. Merge once CI passes and so do the five `build` jobs, which are not required checks.
+1. Open a pull request `chore: release vX.Y.Z` that bumps `version` in `Cargo.toml` and updates `Cargo.lock` (`cargo check`) and `fuzz/Cargo.lock` (`cargo check --manifest-path fuzz/Cargo.toml --target-dir target`). Run `cargo test --release --locked`, since CI tests the dev profile. Merge once CI passes and so do the five `build` jobs, which are not required checks.
 2. Pull `main` and tag the merged commit: `git tag -a vX.Y.Z -m vX.Y.Z && git push origin vX.Y.Z`. `release.yml` checks that the tag is `v` + the `Cargo.toml` version, that `Cargo.lock` agrees and that the commit is on `main`, and cross-compiles the five binaries on Linux. Once all of that passes it publishes them with `SHA256SUMS`, a build provenance attestation and git-cliff release notes.
 3. A pre-release carries its suffix in both places: `version = "X.Y.Z-rc.N"` and the tag `vX.Y.Z-rc.N`. It is published as a pre-release, never as the latest release, and stable release notes skip it. Release one first after a change to how `release.yml` publishes: only a tag runs that job.
 4. `v*` tags cannot be moved or deleted (a repository ruleset); a broken release is fixed by the next version, not by re-tagging.
@@ -96,7 +107,7 @@ Maintainers only. Versions follow SemVer; before 1.0, a breaking spec or CLI cha
 
 - Pin every action to a full commit SHA with a `# vX.Y.Z` comment. Dependabot proposes updates weekly after a seven-day cooldown.
 - Pin the `cargo-zigbuild` and `ziglang` versions that `release.yml` installs, and raise them by hand: Dependabot doesn't see them.
-- CI and release runs finish within two minutes. Split slow work into parallel jobs; a job that takes three is stopped.
+- Every workflow finishes within two minutes. Split slow work into parallel jobs; a job that takes three is stopped.
 - Give each workflow and job the least `permissions` it needs, and check out with `persist-credentials: false`.
 - Release builds use no cache.
 
