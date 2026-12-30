@@ -137,7 +137,7 @@ Blur and highlight read the input image's pixels, never another annotation's.
 - Randomness (hand-drawn jitter, mosaic partitions) comes from a xorshift-multiply generator seeded per annotation, so it never changes between runs.
 - tiny-skia is built without its default features, so it has no SIMD paths, and with `no-std-float`, so its float functions come from the `libm` crate; the renderer's own trigonometry and powers use `libm` as well. With the platform's libm, curves clipped at the image edge differed by a pixel between macOS and Linux.
 - The PNG encoder's settings are fixed, and the output carries only the pixels, the input's pHYs and its iCCP.
-- The golden images and the determinism probe hash were recorded on macOS; CI runs the whole test suite natively on every release platform (no emulation), so every platform must draw the same bytes. The release workflow repeats the suite with the shipped release profile on each platform before packaging.
+- The golden images and the determinism probe hash were recorded on macOS arm64. CI runs the whole test suite on Linux x86_64, so the two must draw the same bytes. The release workflow repeats the suite there with the shipped release profile, then cross-compiles every platform's binary on Linux: `cargo zigbuild` for Linux and macOS, `cargo xwin` for Windows. It does the same, without publishing, on pull requests that change the dependencies, the toolchain or the workflow. The macOS, Windows and arm64 binaries are not run before they are published.
 
 ## Colour handling
 
@@ -156,7 +156,7 @@ Blur and highlight read the input image's pixels, never another annotation's.
 
 ## Testing
 
-`cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` (pedantic lints on) and `cargo doc` with warnings denied run once in CI; `cargo test` runs on all five release platforms.
+`cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` (pedantic lints on), `cargo doc` with warnings denied and `cargo test` run in CI on Linux x86_64.
 
 - `tests/golden.rs`: every tool and mode rendered on a synthetic 600×400 fixture at dpr 2 (white, `#808080` and `#1E1E1E` bands) and compared byte for byte with `tests/golden/`. Regenerate with `UPDATE_GOLDEN=1 cargo test --test golden` only for an intended change, after looking at the images.
 - `tests/determinism.rs`: a probe scene of the tiny-skia paths the renderer uses must hash to a recorded SHA-256.

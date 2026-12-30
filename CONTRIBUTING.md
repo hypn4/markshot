@@ -19,7 +19,7 @@ Open a [feature request](https://github.com/hypn4/markshot/issues/new?template=f
 ## How do I make a pull request?
 
 1. Fork, branch from `main`, and make one logical change per commit.
-2. Run the checks from [`AGENTS.md`](AGENTS.md#commands); CI runs the same ones and tests on macOS, Linux and Windows.
+2. Run the checks from [`AGENTS.md`](AGENTS.md#commands); CI runs the same ones on Linux.
 3. Write commit messages and the pull request title as [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/), e.g. `fix: keep seeds within 53 bits`. Release notes are generated from them; there is no changelog to edit.
 4. Fill in the pull request template. If golden images changed, say which and why; reviewers look at them.
 

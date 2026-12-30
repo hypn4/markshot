@@ -190,8 +190,8 @@ Inspect the agent's tool log for a successful read of this skill's `SKILL.md`. A
 
 | Stage | What happens |
 |---|---|
-| **CI** | fmt, clippy and rustdoc run once, then the whole test suite runs natively on all five release platforms. The golden images in `tests/golden/` pin the rendering byte for byte, so every platform must draw the same bytes. |
-| **Releases** | Pushing a `v*` tag starts them. Each platform builds natively and runs the tests with the shipped release profile; then one job publishes the binaries, `SHA256SUMS`, the attestation and release notes generated from the commits by git-cliff's GitHub template. No changelog file is kept in the repository. |
+| **CI** | fmt, clippy, rustdoc and the whole test suite run on Linux x86_64. The golden images in `tests/golden/` were recorded on macOS and pin the rendering byte for byte, so Linux must draw the same bytes. A pull request that changes the dependencies or the toolchain also cross-compiles the binaries for all five platforms. |
+| **Releases** | Pushing a `v*` tag starts them. One Linux job runs the tests with the shipped release profile and cross-compiles the binaries for all five platforms; a second one publishes them, `SHA256SUMS`, the attestation and release notes generated from the commits by git-cliff's GitHub template. No changelog file is kept in the repository. |
 | **The skill** | `uvx --from skills-ref agentskills validate skills/annotating-screenshots` validates it, and `cargo test` checks its frontmatter, links and examples. [`evals/annotating-screenshots/`](evals/annotating-screenshots/README.md) documents a short manual discovery check and the annotation application scenarios; rerun them after changing the skill. |
 
 ## License and notices
