@@ -15,7 +15,7 @@ The skill keeps the portable name `annotating-screenshots`. Agents discover its 
 
 Goals:
 
-- Eight tools: arrow, rect, oval, blur (gaussian, pixelate or erase), highlight, spotlight, counter and line.
+- Nine tools: arrow, rect, oval, blur (gaussian, pixelate or erase), highlight, spotlight, counter, line and text.
 - Annotations that suit screenshots: thicknesses in points scaled to the screenshot's pixel density, hand-drawn styles, a highlighter that adapts to the background, badges whose digits stay legible.
 - A PNG and a spec in; a PNG and the resolved spec out.
 - Deterministic output: the same input, spec and binary give the same PNG bytes on every supported platform.
@@ -27,7 +27,7 @@ Non-goals:
 - Taking screenshots. markshot starts from a PNG that already exists, and so needs no platform-specific code or dependencies.
 - An MCP server. The library could sit under one later.
 - OCR or UI-element detection, and so no text-aware blurring.
-- Text, freehand, magnifier, ruler and backdrop tools.
+- Freehand, magnifier, ruler and backdrop tools.
 - Growing the canvas past the image: annotations are clipped at its edges.
 
 These count as failures even when the program runs: different bytes for the same input (random patterns included), annotations off target because the agent looked at a resized copy, and an install that needs a compiler, Node or Python.
