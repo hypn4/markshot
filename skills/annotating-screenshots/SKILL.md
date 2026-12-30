@@ -117,7 +117,7 @@ An invalid spec exits with code 1, writes nothing, and prints `error: <path>: <m
 | Coordinates read on a downscaled view used as pixels: annotations land up-left of the target or are "entirely outside" | Add `scaled` coords with the viewed size, or take positions from `grid` |
 | Rendering onto the previous output | Always render from the original input |
 | `-o` naming the input file: `error: --out: ...`, or, before CLI 0.8.0, a lost original without a warning | Write every render to a new file |
-| A badge or label cut off at the edge of the `crop`, without a warning | Leave `60 * dpr` px beyond a target with a badge and room for every label; place badges with `"angle": "auto"`, which stays inside the crop or warns |
+| A badge or label cut off at the edge of the `crop`; CLI 0.8.0 and later warn about it | Leave `60 * dpr` px beyond a target with a badge and room for every label; place badges with `"angle": "auto"`, which stays inside the crop or warns |
 | A private value under `gaussian` or `pixelate`: both are mixed from its pixels, so it can stay readable or be worked out | `erase`, or a black `solid` `rect` |
 | A rect that hides something cut tight to the text | Leave a few pixels around it on every side |
 | A grey, white or black highlighter on a mid or dark background renders navy | Keep `highlight`, not a filled rectangle. Pick a hue and tell the user the requested shade would render navy. |

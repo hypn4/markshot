@@ -442,12 +442,21 @@ fn resolve_with(
                 continue;
             }
         }
-        if let (Some([cx, cy, cw, ch]), Ok([x0, y0, x1, y1])) = (crop, item.extent(dpr))
-            && (x1 <= cx || y1 <= cy || x0 >= cx + cw || y0 >= cy + ch)
-        {
-            warnings.push(warning(
-                "entirely outside the crop; drawn but not in the output".to_owned(),
-            ));
+        if let (Some([cx, cy, cw, ch]), Ok([x0, y0, x1, y1])) = (crop, item.extent(dpr)) {
+            let (right, bottom) = (cx + cw, cy + ch);
+            if x1 <= cx || y1 <= cy || x0 >= right || y0 >= bottom {
+                warnings.push(warning(
+                    "entirely outside the crop; drawn but not in the output".to_owned(),
+                ));
+            } else if matches!(item, Resolved::Counter(_) | Resolved::Text(_))
+                && (x0 < cx || y0 < cy || x1 > right || y1 > bottom)
+                && !warnings.iter().any(|w| w.id == item.id())
+            {
+                // Cut digits or words can't be read; other marks may run past the crop.
+                warnings.push(warning(
+                    "partly outside the crop; cut off in the output".to_owned(),
+                ));
+            }
         }
         items.push(item);
     }
