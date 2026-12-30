@@ -15,4 +15,3 @@
 - [ ] I ran `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`, rustdoc with `-D warnings` and `cargo test --locked`.
 - [ ] New behaviour or a fixed bug has a test that fails without this change.
 - [ ] `docs/design.md`, the README and the skill (`skills/annotating-screenshots/`) match the new behaviour, or nothing user-visible changed.
-- [ ] I understand every line of this change, including any an AI agent wrote.

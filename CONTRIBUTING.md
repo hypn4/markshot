@@ -27,7 +27,7 @@ The maintainer squash- or rebase-merges once CI passes and the review is done, k
 
 ## Can I use an AI coding agent?
 
-Yes. Codex, Copilot, Cursor and most other coding agents read `AGENTS.md` on their own, and Claude Code reads it through `CLAUDE.md`, so they pick up the same rules. You are still the author: you must understand every line you submit, have run the checks yourself, and be able to answer review questions about it.
+Yes. Codex, Copilot, Cursor and most other coding agents read `AGENTS.md` on their own, and Claude Code reads it through `CLAUDE.md`, so they pick up the same rules.
 
 ## How are my contributions licensed?
 
