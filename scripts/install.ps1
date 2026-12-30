@@ -22,11 +22,11 @@ $dir = if ($env:MARKSHOT_INSTALL_DIR) {
 
 # The OS architecture, not the process's: an x64 PowerShell on Arm64 Windows still gets the
 # native binary.
-$arch = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
-$target = switch ($arch) {
-    'X64' { 'x86_64-pc-windows-msvc' }
-    'Arm64' { 'aarch64-pc-windows-msvc' }
-    default { throw "markshot install: no release binary for Windows on $arch" }
+$osArch = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
+$arch = switch ($osArch) {
+    'X64' { 'x86_64' }
+    'Arm64' { 'aarch64' }
+    default { throw "markshot install: no release binary for Windows on $osArch" }
 }
 
 $base = if ($env:MARKSHOT_DOWNLOAD_URL) {
@@ -46,20 +46,24 @@ function Get-Asset($name, $out) {
     }
 }
 
-$asset = "markshot-$target.exe"
 $tmp = Join-Path ([System.IO.Path]::GetTempPath()) ("markshot-" + [System.Guid]::NewGuid())
 New-Item -ItemType Directory -Path $tmp | Out-Null
 try {
-    Write-Output "Downloading $asset ($version)"
-    Get-Asset $asset (Join-Path $tmp $asset)
     Get-Asset 'SHA256SUMS' (Join-Path $tmp 'SHA256SUMS')
 
+    # The binary's name ends in `-msvc.exe` up to v0.6.0 and in `-gnullvm.exe` after it.
     $want = $null
     foreach ($line in Get-Content (Join-Path $tmp 'SHA256SUMS')) {
         $fields = $line -split '\s+', 2
-        if ($fields.Count -eq 2 -and $fields[1].TrimStart('*') -eq $asset) { $want = $fields[0] }
+        if ($fields.Count -eq 2 -and $fields[1].TrimStart('*') -like "markshot-$arch-pc-windows-*.exe") {
+            $want = $fields[0]
+            $asset = $fields[1].TrimStart('*')
+        }
     }
-    if (-not $want) { throw "markshot install: SHA256SUMS has no entry for $asset" }
+    if (-not $want) { throw "markshot install: SHA256SUMS has no Windows binary for $arch" }
+
+    Write-Output "Downloading $asset ($version)"
+    Get-Asset $asset (Join-Path $tmp $asset)
     $got = (Get-FileHash -Algorithm SHA256 (Join-Path $tmp $asset)).Hash.ToLowerInvariant()
     if ($got -ne $want.ToLowerInvariant()) {
         throw "markshot install: checksum mismatch for ${asset}: expected $want, got $got"

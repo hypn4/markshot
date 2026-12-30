@@ -3,11 +3,10 @@ name: Release
 on:
   push:
     tags: ["v*"]
-  # Runs the build without publishing when a pull request changes what it depends on. A release
+  # Builds without publishing when a pull request changes what the build depends on. A release
   # pull request always does, so a broken build shows before the tag, which cannot be moved.
   pull_request:
     paths:
-      - .cargo/**
       - .github/workflows/release.yml
       - Cargo.lock
       - Cargo.toml
@@ -31,7 +30,7 @@ jobs:
     name: verify tag
     if: github.event_name == 'push'
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 3
     permissions:
       contents: read
     steps:
@@ -60,18 +59,25 @@ jobs:
           fi
           echo "$TAG: Cargo.toml and Cargo.lock agree, and the commit is on main"
 
-  # One Linux job tests the release profile, then cross-compiles every platform's binary. It only
-  # reads the repository and hands the files over as an artifact; no build cache is used, so a
-  # release never depends on cache contents.
+  # cargo-zigbuild links with zig, which carries the C runtimes of Linux, macOS and Windows, so
+  # every platform builds on Linux and all of them at once. Build jobs only read the repository
+  # and hand the binary over as an artifact; no build cache is used, so a release never depends
+  # on cache contents.
   build:
-    name: build
-    needs: verify
-    # Also runs when `verify` was skipped, as on a pull request.
-    if: ${{ !failure() && !cancelled() }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    name: build (${{ matrix.target }})
     permissions:
       contents: read
+    strategy:
+      matrix:
+        # `glibc` is the oldest version the binary runs on, as the README and install.sh say.
+        include:
+          - { target: aarch64-apple-darwin }
+          - { target: x86_64-unknown-linux-gnu, glibc: .2.34 }
+          - { target: aarch64-unknown-linux-gnu, glibc: .2.34 }
+          - { target: x86_64-pc-windows-gnullvm, exe: .exe }
+          - { target: aarch64-pc-windows-gnullvm, exe: .exe }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -79,61 +85,34 @@ jobs:
       - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
         with:
           cache: false
-      - name: Test the release profile
-        run: cargo test --release --locked
-      - name: Install the cross-linkers
+      - name: Install zig
         run: |
-          rustup target add x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu \
-            aarch64-apple-darwin x86_64-pc-windows-msvc aarch64-pc-windows-msvc
-          python3 -m venv "$RUNNER_TEMP/cross"
-          "$RUNNER_TEMP/cross/bin/pip" install --no-deps \
-            cargo-zigbuild==0.25.1 ziglang==0.17.1 cargo-xwin==0.25.0
-          echo "$RUNNER_TEMP/cross/bin" >> "$GITHUB_PATH"
-      # The suffix is the oldest glibc the binaries run on, as the README and install.sh say.
-      - name: Build for Linux and macOS
+          python3 -m venv "$RUNNER_TEMP/zig"
+          "$RUNNER_TEMP/zig/bin/pip" install --no-deps cargo-zigbuild==0.25.1 ziglang==0.17.1
+          echo "$RUNNER_TEMP/zig/bin" >> "$GITHUB_PATH"
+      - name: Build
         run: |
-          cargo zigbuild --release --locked \
-            --target x86_64-unknown-linux-gnu.2.34 \
-            --target aarch64-unknown-linux-gnu.2.34 \
-            --target aarch64-apple-darwin
+          rustup target add "$TARGET"
+          cargo zigbuild --release --locked --target "$TARGET$GLIBC"
         env:
+          TARGET: ${{ matrix.target }}
+          GLIBC: ${{ matrix.glibc }}
           MACOSX_DEPLOYMENT_TARGET: "11.0"
-      # cargo-xwin downloads Microsoft's C runtime and Windows SDK, whose license its use accepts.
-      - name: Build for Windows
-        run: |
-          cargo xwin build --release --locked \
-            --target x86_64-pc-windows-msvc \
-            --target aarch64-pc-windows-msvc
-      # Assets are the bare executables, `markshot-<target>` (`.exe` on Windows), and the install
-      # scripts (which fetch the latest release unless `MARKSHOT_VERSION` names one). The embedded
-      # Inter fonts carry their own copyright and OFL notice.
-      - name: Collect the release files
-        run: |
-          mkdir dist
-          for target in x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu aarch64-apple-darwin; do
-            cp "target/$target/release/markshot" "dist/markshot-$target"
-          done
-          for target in x86_64-pc-windows-msvc aarch64-pc-windows-msvc; do
-            cp "target/$target/release/markshot.exe" "dist/markshot-$target.exe"
-          done
-          cp scripts/install.sh scripts/install.ps1 dist/
-          (cd dist && sha256sum -- * > SHA256SUMS)
-          cat dist/SHA256SUMS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: dist
-          path: dist
+          name: markshot-${{ matrix.target }}
+          path: target/${{ matrix.target }}/release/markshot${{ matrix.exe }}
           if-no-files-found: error
           retention-days: 1
 
-  # Attests the binaries and publishes the release in one step, so a release only appears once
-  # every platform has built.
+  # One job names every platform's binary, attests them and publishes the release in one step,
+  # so a release only appears once all platforms have built.
   release:
     name: release
-    needs: build
+    needs: [verify, build]
     if: github.event_name == 'push'
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 3
     permissions:
       contents: write # create the GitHub Release and upload its assets
       id-token: write # sign the build provenance attestation (OIDC)
@@ -145,8 +124,24 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: dist
-          path: dist
+          pattern: markshot-*
+          path: build
+      - name: Collect binaries
+        # Assets are the bare executables, `markshot-<target>` (`.exe` on Windows), and the
+        # install scripts (which fetch the latest release unless `MARKSHOT_VERSION` names one).
+        # The embedded Inter fonts carry their own copyright and OFL notice.
+        run: |
+          mkdir dist
+          for dir in build/markshot-*; do
+            name=$(basename "$dir")
+            case "$name" in
+              *windows*) cp "$dir/markshot.exe" "dist/$name.exe" ;;
+              *) cp "$dir/markshot" "dist/$name" ;;
+            esac
+          done
+          cp scripts/install.sh scripts/install.ps1 dist/
+          (cd dist && sha256sum -- * > SHA256SUMS)
+          cat dist/SHA256SUMS
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: dist/markshot-*

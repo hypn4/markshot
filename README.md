@@ -109,14 +109,14 @@ Each release on [GitHub Releases](https://github.com/hypn4/markshot/releases) ha
 | macOS, Apple silicon | `markshot-aarch64-apple-darwin` |
 | Linux x86_64 (glibc 2.34+) | `markshot-x86_64-unknown-linux-gnu` |
 | Linux arm64 (glibc 2.34+) | `markshot-aarch64-unknown-linux-gnu` |
-| Windows x86_64 | `markshot-x86_64-pc-windows-msvc.exe` |
-| Windows arm64 | `markshot-aarch64-pc-windows-msvc.exe` |
+| Windows x86_64 | `markshot-x86_64-pc-windows-gnullvm.exe` |
+| Windows arm64 | `markshot-aarch64-pc-windows-gnullvm.exe` |
 
 1. Save it as `markshot` (`markshot.exe` on Windows) in a directory on your PATH.
 2. On macOS and Linux, make it executable: `chmod +x markshot`.
 3. On macOS, a binary downloaded with a browser is quarantined and blocked as unsigned. Clear that with `xattr -d com.apple.quarantine markshot`.
 
-The Windows builds link the C runtime statically, so they need no Visual C++ redistributable. `gh attestation verify markshot --repo hypn4/markshot` confirms that GitHub Actions built a file from this repository.
+The Windows builds use the C runtime that is part of Windows 10 and later, so they need no Visual C++ redistributable. `gh attestation verify markshot --repo hypn4/markshot` confirms that GitHub Actions built a file from this repository.
 
 ### With Cargo
 
@@ -191,7 +191,7 @@ Inspect the agent's tool log for a successful read of this skill's `SKILL.md`. A
 | Stage | What happens |
 |---|---|
 | **CI** | fmt, clippy, rustdoc and the whole test suite run on Linux x86_64. The golden images in `tests/golden/` were recorded on macOS and pin the rendering byte for byte, so Linux must draw the same bytes. A pull request that changes the dependencies or the toolchain also cross-compiles the binaries for all five platforms. |
-| **Releases** | Pushing a `v*` tag starts them. One Linux job runs the tests with the shipped release profile and cross-compiles the binaries for all five platforms; a second one publishes them, `SHA256SUMS`, the attestation and release notes generated from the commits by git-cliff's GitHub template. No changelog file is kept in the repository. |
+| **Releases** | Pushing a `v*` tag starts them. Linux jobs cross-compile the binaries for all five platforms at the same time; then one job publishes them, `SHA256SUMS`, the attestation and release notes generated from the commits by git-cliff's GitHub template. No changelog file is kept in the repository. |
 | **The skill** | `uvx --from skills-ref agentskills validate skills/annotating-screenshots` validates it, and `cargo test` checks its frontmatter, links and examples. [`evals/annotating-screenshots/`](evals/annotating-screenshots/README.md) documents a short manual discovery check and the annotation application scenarios; rerun them after changing the skill. |
 
 ## License and notices

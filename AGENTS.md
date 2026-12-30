@@ -36,7 +36,7 @@ cargo test --locked
 | `assets/examples/` | The README's example images and the specs that drew them (`tests/readme_examples.rs` keeps the specs valid) |
 | `fuzz/` | `cargo fuzz` targets for PNG decoding and rendering, with their seed inputs |
 | `skills/annotating-screenshots/` | The Agent Skill shipped to users; `evals/` holds its scenarios |
-| `.github/workflows/` | `ci.yml` (lint and test on Linux), `release.yml` (`v*` tags: test, cross-compile and publish from Linux; the same without publishing on pull requests that change the build), `fuzz.yml` (weekly fuzzing) |
+| `.github/workflows/` | `ci.yml` (lint and test on Linux), `release.yml` (`v*` tags: cross-compile and publish from Linux; pull requests that change the build: cross-compile only), `fuzz.yml` (weekly fuzzing) |
 
 ## Invariants
 
@@ -86,8 +86,8 @@ Breaking one of these is a bug even when every test passes.
 
 Maintainers only. Versions follow SemVer; before 1.0, a breaking spec or CLI change bumps the minor version.
 
-1. Open a pull request `chore: release vX.Y.Z` that bumps `version` in `Cargo.toml` and updates `Cargo.lock` (`cargo check`). Merge it once CI passes and so does `build`, which cross-compiles all five binaries and is not a required check.
-2. Pull `main` and tag the merged commit: `git tag -a vX.Y.Z -m vX.Y.Z && git push origin vX.Y.Z`. `release.yml` first checks that the tag is `v` + the `Cargo.toml` version, that `Cargo.lock` agrees and that the commit is on `main`; then it tests on Linux, cross-compiles the five binaries there and publishes them with `SHA256SUMS`, a build provenance attestation and git-cliff release notes.
+1. Open a pull request `chore: release vX.Y.Z` that bumps `version` in `Cargo.toml` and updates `Cargo.lock` (`cargo check`). Run `cargo test --release --locked`, since CI tests the dev profile. Merge once CI passes and so do the five `build` jobs, which are not required checks.
+2. Pull `main` and tag the merged commit: `git tag -a vX.Y.Z -m vX.Y.Z && git push origin vX.Y.Z`. `release.yml` first checks that the tag is `v` + the `Cargo.toml` version, that `Cargo.lock` agrees and that the commit is on `main`; then it cross-compiles the five binaries on Linux and publishes them with `SHA256SUMS`, a build provenance attestation and git-cliff release notes.
 3. A pre-release carries its suffix in both places: `version = "X.Y.Z-rc.N"` and the tag `vX.Y.Z-rc.N`. It is published as a pre-release, never as the latest release, and stable release notes skip it. Release one first after a change to how `release.yml` publishes: only a tag runs that job.
 4. `v*` tags cannot be moved or deleted (a repository ruleset); a broken release is fixed by the next version, not by re-tagging.
 5. A new platform goes into `release.yml`, the README's asset table and the install scripts together.
@@ -95,7 +95,8 @@ Maintainers only. Versions follow SemVer; before 1.0, a breaking spec or CLI cha
 ## CI and supply chain
 
 - Pin every action to a full commit SHA with a `# vX.Y.Z` comment. Dependabot proposes updates weekly after a seven-day cooldown.
-- Pin the cross-linkers that `release.yml` installs to exact versions, and raise them by hand: Dependabot doesn't see them.
+- Pin the `cargo-zigbuild` and `ziglang` versions that `release.yml` installs, and raise them by hand: Dependabot doesn't see them.
+- CI and release runs finish within two minutes. Split slow work into parallel jobs; a job that takes three is stopped.
 - Give each workflow and job the least `permissions` it needs, and check out with `persist-credentials: false`.
 - Release builds use no cache.
 
