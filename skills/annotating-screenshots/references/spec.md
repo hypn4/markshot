@@ -28,22 +28,22 @@
 
 ## Size and dpr
 
-`size` is a step from 0 to 7 (default 2) that picks a thickness in points. An oval with `around` tries 2, 1, then 0 when `size` is left out, keeping the thickest line that fits; an explicit `size` stays unchanged. Each point is `dpr` pixels. dpr comes from the PNG's DPI (144 dpi, the macOS Retina capture default, gives 2), so a Retina screenshot gets strokes twice as wide in pixels, and they look the same size on screen. Override it with `--dpr` or a top-level `"dpr"` (0.5–4) when the PNG's DPI is wrong.
+`size` is a step from 0 to 7 (default 2) that picks a thickness. [Size and colour](../SKILL.md#size-and-colour) says which step suits the image. An oval with `around` tries 2, 1, then 0 when `size` is left out, keeping the thickest line that fits; an explicit `size` stays unchanged.
 
-Points per `size`:
+`dpr` (0.5–4) multiplies the size of the marks and nothing else: the image is never resized. Write `"dpr": 1` in every new spec; left out, it comes from the PNG's DPI (144 dpi gives 2). Write another value only when the user asks for it.
+
+Pixels per `size` at `"dpr": 1`:
 
 | `size` | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
 |---|---|---|---|---|---|---|---|---|
 | rect, oval and line stroke | 1 | 2 | 3 | 4 | 6 | 8 | 11 | 15 |
 | `sketch`, `line` and `double` arrow stroke | 1 | 2 | 3 | 4 | 6 | 10 | 14 | 20 |
-| `shaped` arrow scale (a factor, not points) | 0.33 | 0.5 | 0.7 | 0.9 | 1.1 | 1.4 | 2.0 | 2.8 |
+| `shaped` arrow scale (a factor, not pixels) | 0.33 | 0.5 | 0.7 | 0.9 | 1.1 | 1.4 | 2.0 | 2.8 |
 | highlight width | 14 | 20 | 28 | 38 | 54 | 76 | 108 | 154 |
 | spotlight border | 0 | 2 | 3 | 4 | 6 | 8 | 11 | 15 |
 | counter diameter | 22 | 28 | 36 | 48 | 64 | 84 | 112 | 150 |
 | text em size | 10 | 12 | 14 | 16 | 20 | 24 | 32 | 40 |
 | gaussian blur strength (sigma) | 2 | 4 | 6 | 9 | 13 | 18 | 25 | 35 |
-
-A PNG without DPI gets dpr 1 and a warning, because many tools save Retina captures that way. Decide from the pixels and set `"dpr"`: ordinary UI text (menu items, button labels) with capital letters about 9–12 px tall is dpr 1, about 18–24 px is dpr 2. A full-window capture wider than about 2000 px is usually dpr 2.
 
 ## Defaults
 
@@ -69,7 +69,7 @@ A PNG without DPI gets dpr 1 and a warning, because many tools save Retina captu
 | `coords` | spec | `{"space": "pixels"}` |
 | `spotlight_dim` (0–1) | spec | 0.214 |
 | `crop` (`[x, y, width, height]`) | spec | the whole image |
-| `dpr` (0.5–4) | spec | from the PNG's DPI (144 → 2), else 1 |
+| `dpr` (0.5–4) | spec | from the PNG's DPI (144 → 2), else 1; so write 1 |
 
 Unknown fields are errors.
 
@@ -93,10 +93,10 @@ For a highlighter, pass the plain colour; the blend darkens it on light backgrou
 
 ## Cropping the output
 
-A top-level `"crop": [x, y, width, height]` writes only that part of the annotated image, for a guide that shows one panel. It uses the same coordinates as the annotations, so keep reading positions on the whole image; the report's `width` and `height` stay the whole image's. Leave at least `60 * dpr` px beyond every target that carries a badge: a `size` 2 badge reaches 48 points past it. A badge or label that the crop cuts gives a warning (before CLI 0.8.0 only a badge with `"angle": "auto"`), and so does an oval with `around` that can't stay inside it. Other marks may run past the crop and give none.
+A top-level `"crop": [x, y, width, height]` writes only that part of the annotated image, for a guide that shows one panel. It uses the same coordinates as the annotations, so keep reading positions on the whole image; the report's `width` and `height` stay the whole image's. The part is cut out pixel for pixel, not scaled. Leave at least 60 px beyond every target that carries a badge, 110 px for a `size` 4 badge: at `size` 2 it reaches 48 px past the target, at `size` 4 85 px. A badge or label that the crop cuts gives a warning (before CLI 0.8.0 only a badge with `"angle": "auto"`), and so does an oval with `around` that can't stay inside it. Other marks may run past the crop and give none.
 
 ```json
-{"crop": [80, 40, 440, 320], "annotations": [
+{"dpr": 1, "crop": [80, 40, 440, 320], "annotations": [
   {"type": "rect", "rect": [200, 160, 200, 80], "fill": "outline"},
   {"type": "counter", "at": [198, 200], "angle": 0}
 ]}

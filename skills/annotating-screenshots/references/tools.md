@@ -1,6 +1,6 @@
 # Tools
 
-Each example is a complete spec for an 800×600 screenshot at dpr 2. `markshot schema` lists every field, its range and its default. Which tool to use is decided in [Plan the image](../SKILL.md#plan-the-image); this page covers each tool's options.
+Each example is a complete spec for an 800×600 screenshot with capital letters about 10 px tall, so its marks need no `size`; in a Retina capture take it from [Size and colour](../SKILL.md#size-and-colour). `markshot schema` lists every field, its range and its default. Which tool to use is decided in [Plan the image](../SKILL.md#plan-the-image); this page covers each tool's options.
 
 ## Contents
 
@@ -28,7 +28,7 @@ Each example is a complete spec for an 800×600 screenshot at dpr 2. `markshot s
 `via` is a point the arrow curves through. When `via` bends it strongly, a `shaped` arrow overshoots `to` slightly, so leave a few pixels of room past the target. To measure a gap, use a [line](#line-a-straight-line).
 
 ```json
-{"annotations": [
+{"dpr": 1, "annotations": [
   {"type": "arrow", "from": [120, 420], "to": [330, 260]},
   {"type": "arrow", "style": "sketch", "from": [700, 120], "to": [520, 220]},
   {"type": "arrow", "style": "line", "from": [420, 520], "to": [700, 420], "via": [620, 540]}
@@ -46,10 +46,10 @@ Each example is a complete spec for an 800×600 screenshot at dpr 2. `markshot s
 
 Shapes whose shorter side is 40 px or less get a plain border even with `sketch`. An oval is a squircle that touches the middle of each side of `rect`, fuller than a true ellipse.
 
-To circle something, give the oval `around`: the target's box `[x, y, width, height]`, instead of `rect`. markshot then sizes the oval itself, so that its line, hand-drawn wobble included, clears the box and crosses as little nearby text and as few borders as it can; the stdout spec gives the `rect` it chose. Use `around` whenever the oval circles a target, and above all in dense lists, where a description line sits right under a toggle. In such a list the oval it picks can be long and run past a panel's edge; that is the room it found between the lines of text, so keep it rather than resizing the oval by hand, which brings the line back onto the text. Leave `size` and `seed` out: markshot then also picks the thickest line and the hand-drawn wobble that fit, and the stdout spec records them. If no oval fits, the render warns; then frame the target with a `rect` instead. Aim a badge at the oval's end, the left or right edge of the `rect` in the stdout spec, not at the target inside it. Give `rect` only to place an oval exactly, for example when editing an earlier render's stdout spec.
+To circle something, give the oval `around`: the target's box `[x, y, width, height]`, instead of `rect`. markshot then sizes the oval itself, so that its line, hand-drawn wobble included, clears the box and crosses as little nearby text and as few borders as it can; the stdout spec gives the `rect` it chose. Use `around` whenever the oval circles a target, and above all in dense lists, where a description line sits right under a toggle. In such a list the oval it picks can be long and run past a panel's edge; that is the room it found between the lines of text, so keep it rather than resizing the oval by hand, which brings the line back onto the text. Leave `seed` out, so that markshot picks a hand-drawn wobble that fits, and take `size` from [Size and colour](../SKILL.md#size-and-colour); the stdout spec records both. If no oval fits even without `size`, the render warns; then frame the target with a `rect` instead. Aim a badge at the oval's end, the left or right edge of the `rect` in the stdout spec, not at the target inside it. Give `rect` only to place an oval exactly, for example when editing an earlier render's stdout spec.
 
 ```json
-{"annotations": [
+{"dpr": 1, "annotations": [
   {"type": "rect", "rect": [80, 60, 260, 120], "fill": "outline"},
   {"type": "oval", "rect": [420, 60, 260, 120], "fill": "outline"},
   {"type": "oval", "around": [440, 330, 200, 40]},
@@ -60,7 +60,7 @@ To circle something, give the oval `around`: the target's box `[x, y, width, hei
 `"spotlight": true` frames the target and dims everything else, the dimming ending exactly under the frame's line, hand-drawn or not. Use it instead of a separate spotlight on the same area, which would leave a bright rim beside a hand-drawn line. Several frames with `spotlight` cut one hole each in the same dimming.
 
 ```json
-{"annotations": [
+{"dpr": 1, "annotations": [
   {"type": "rect", "rect": [80, 60, 260, 120], "fill": "outline", "spotlight": true},
   {"type": "oval", "rect": [420, 260, 260, 120], "spotlight": true}
 ]}
@@ -71,14 +71,14 @@ To circle something, give the oval `around`: the target's box `[x, y, width, hei
 | `mode` | Use it for |
 |---|---|
 | `erase` | any private value whose rect has all four edges on one flat colour. It is painted from the colours along those edges only, so nothing of the value is left; `size` does nothing |
-| `gaussian` (default) and `pixelate` | a blurred or mosaic look the user asks for by name. Both are mixed from the original pixels, so the value can stay readable, above all below `size` 2, or be worked out later: never for a password, key or token |
+| `gaussian` (default) and `pixelate` | a blurred or mosaic look the user asks for by name. Both are mixed from the original pixels, so the value can stay readable, above all below the `size` of the other marks, or be worked out later: never for a password, key or token |
 
 Over any other background, hide a private value with an opaque box: a `rect` with `"fill": "solid"` and `"color": "#000000"`.
 
 `gaussian` is a smooth blur whose radius grows with `size`, clamped to `rect` so that adjacent UI does not bleed in; `pixelate` is a mosaic whose block size grows with `size`. Cover the whole value with a few pixels to spare on every side, and every other copy of it in the image. In a table hide cell by cell: the edges of a rect over a whole column cross the row lines. A blur always reads the original pixels, stays inside its `rect` and is drawn first, under every other annotation.
 
 ```json
-{"annotations": [
+{"dpr": 1, "annotations": [
   {"type": "blur", "rect": [100, 80, 300, 40], "mode": "erase"},
   {"type": "rect", "rect": [100, 160, 300, 40], "fill": "solid", "color": "#000000"},
   {"type": "blur", "rect": [100, 240, 300, 40], "mode": "pixelate"},
@@ -88,12 +88,12 @@ Over any other background, hide a private value with an opaque box: a `rect` wit
 
 ## highlight: mark text like a highlighter
 
-`from`/`to` draws a straight stroke, `points` a polyline; a single point draws a dot. Run the stroke through the vertical middle of the text line, from its first letter to its last, with one `highlight` for each line of a wrapped sentence. Pick `size` by the line spacing ([points per size](spec.md#size-and-dpr)): a stroke wider than that covers parts of the lines above and below. The blend follows the background's brightness: multiply on light backgrounds, translucent on mid and dark ones. Pass the plain base colour (default `#FFF68D`), not a pre-darkened one. On mid and dark backgrounds the colour is drawn fully saturated, so grey, white or black come out navy there: pick a hue. `cap` picks the end shape: 0 round, 1 flat round, 2 notched, 3 double lobe (default).
+`from`/`to` draws a straight stroke, `points` a polyline; a single point draws a dot. Run the stroke through the vertical middle of the text line, from its first letter to its last, with one `highlight` for each line of a wrapped sentence. Pick `size` by the line spacing ([pixels per size](spec.md#size-and-dpr)): a stroke wider than that covers parts of the lines above and below. The blend follows the background's brightness: multiply on light backgrounds, translucent on mid and dark ones. Pass the plain base colour (default `#FFF68D`), not a pre-darkened one. On mid and dark backgrounds the colour is drawn fully saturated, so grey, white or black come out navy there: pick a hue. `cap` picks the end shape: 0 round, 1 flat round, 2 notched, 3 double lobe (default).
 
 ```json
-{"annotations": [
-  {"type": "highlight", "from": [190, 100], "to": [566, 100], "size": 0},
-  {"type": "highlight", "from": [86, 140], "to": [290, 140], "size": 0},
+{"dpr": 1, "annotations": [
+  {"type": "highlight", "from": [190, 100], "to": [566, 100], "size": 1},
+  {"type": "highlight", "from": [86, 124], "to": [290, 124], "size": 1},
   {"type": "highlight", "points": [[100, 300], [250, 320], [400, 300]], "color": "#A6F68D", "size": 4}
 ]}
 ```
@@ -103,7 +103,7 @@ Over any other background, hide a private value with an opaque box: a `rect` wit
 For an area that matters and gets no frame. The whole image is dimmed with black at the top-level `spotlight_dim` (default 0.214; try 0.4 for a stronger effect), and every spotlight cuts a hole in it. Overlapping holes merge. `shape` is `rect` (rounded, the default) or `oval`; `size` sets the border width, `0` for no border. A spotlight entirely outside the image is skipped, and then nothing is dimmed. To frame a target with a `rect` or `oval` and dim the rest, set `"spotlight": true` on the frame instead (see [rect / oval](#rect--oval-frame-something)).
 
 ```json
-{"spotlight_dim": 0.4, "annotations": [
+{"dpr": 1, "spotlight_dim": 0.4, "annotations": [
   {"type": "spotlight", "rect": [250, 180, 300, 160]},
   {"type": "spotlight", "rect": [600, 400, 120, 120], "shape": "oval", "size": 0}
 ]}
@@ -117,14 +117,14 @@ For an area that matters and gets no frame. The whole image is dimmed with black
 | `pin`, a pointed tail | one exact spot, such as a point on a chart or map |
 | `circle`, no tail, centred on `at` | a badge centred on a frame's corner, with `ring`; on the middle of an edge it would hide that side of the frame |
 
-`at` is the point the badge's tail marks; the badge sits 1.65 radii away, opposite the tail. `angle` is the tail's direction in degrees: 0 right, 90 down, 135 down-left (the default). `center` places the badge itself instead of `at`. `number` defaults to one more than the largest so far. The badge diameter for `size` 0–7 is 22, 28, 36, 48, 64, 84, 112, 150 points. `"ring": true` adds a white ring outside the badge, a twelfth of its diameter wide: use it when a badge sits on a frame line or on a background of its own colour, for example a `circle` centred on a box's corner.
+`at` is the point the badge's tail marks; the badge sits 1.65 radii away, opposite the tail. `angle` is the tail's direction in degrees: 0 right, 90 down, 135 down-left (the default). `center` places the badge itself instead of `at`. `number` defaults to one more than the largest so far. The badge diameter for `size` 0–7 is 22, 28, 36, 48, 64, 84, 112, 150 px. `"ring": true` adds a white ring outside the badge, a twelfth of its diameter wide: use it when a badge sits on a frame line or on a background of its own colour, for example a `circle` centred on a box's corner.
 
 Long numbers shrink inside the circular body; increasing the badge's `size` also scales its base text, so choose `size` for the badge's footprint, not as a workaround for overflowing digits. Clipping checks include the tail and white ring. A visible tail or ring is kept even when the circle is off-image, with a clipping warning.
 
-To keep a badge off the thing it points at, aim the tail from the empty side: a badge left of a box points right with `"angle": 0`. The badge needs about 2.65 radii of free space on that side (around 95 px at size 2 on a dpr 2 capture), plus the ring if enabled. When you are not sure which side is free, use `"angle": "auto"`: markshot tries 24 directions, preferring ones whose complete bounds fit inside the image or crop and clear other annotation bounds, then the calmest pixels. If none fits, it warns and draws the best-effort result without changing `size`. Retry from the original `at` and `"angle": "auto"` spec with a smaller size or more room. If only the report survives, recover `at` from `center` [before resizing](../SKILL.md#fixing-a-render), then set `"angle": "auto"`; the numeric resolved angle alone does not run placement again.
+To keep a badge off the thing it points at, aim the tail from the empty side: a badge left of a box points right with `"angle": 0`. The badge needs about 2.65 radii of free space on that side (48 px at `size` 2, 85 px at `size` 4), plus the ring if enabled. When you are not sure which side is free, use `"angle": "auto"`: markshot tries 24 directions, preferring ones whose complete bounds fit inside the image or crop and clear other annotation bounds, then the calmest pixels. If none fits, it warns and draws the best-effort result without changing `size`. Retry from the original `at` and `"angle": "auto"` spec with a smaller size or more room. If only the report survives, recover `at` from `center` [before resizing](../SKILL.md#fixing-a-render), then set `"angle": "auto"`; the numeric resolved angle alone does not run placement again.
 
 ```json
-{"annotations": [
+{"dpr": 1, "annotations": [
   {"type": "counter", "at": [200, 200]},
   {"type": "counter", "at": [400, 200], "angle": 90, "style": "pin"},
   {"type": "counter", "at": [400, 400], "angle": "auto"},
@@ -137,17 +137,17 @@ To keep a badge off the thing it points at, aim the tail from the empty side: a 
 
 | To show | Fields |
 |---|---|
-| a gap or a size | `"arrow"` for both caps, from edge to edge, `size` 1, or 0 for a gap under 12 points |
+| a gap or a size | `"arrow"` for both caps, from edge to edge, `size` from [Size and colour](../SKILL.md#size-and-colour) |
 | an alignment | `"dash": true` just outside the shared edge, so that it covers no text, running a little past both things |
 | a division | no caps |
 | two end points | `"bullet"` for both caps |
 
-Each cap is `none` (default), `arrow` or `bullet`. To point at something, use an [arrow](#arrow-point-at-something). To compare two gaps, draw one line across each. Put it where its label has empty space beside it. Give a length in points, which is image pixels divided by `dpr`, since design tools count in those.
+Each cap is `none` (default), `arrow` or `bullet`. To point at something, use an [arrow](#arrow-point-at-something). To compare two gaps, draw one line across each. Put it where its label has empty space beside it. Give a length in points, since design tools count in those: the image pixels, or half of them in a Retina capture.
 
 ```json
-{"annotations": [
+{"dpr": 1, "annotations": [
   {"type": "line", "from": [300, 180], "to": [460, 180], "start_cap": "arrow", "end_cap": "arrow", "size": 1},
-  {"type": "text", "at": [334, 120], "text": "80 pt"},
+  {"type": "text", "at": [354, 144], "text": "160 pt"},
   {"type": "line", "from": [100, 300], "to": [700, 300], "dash": true},
   {"type": "line", "from": [100, 420], "to": [700, 420], "start_cap": "bullet", "end_cap": "bullet"}
 ]}
@@ -155,7 +155,7 @@ Each cap is `none` (default), `arrow` or `bullet`. To point at something, use an
 
 ## text: a short label
 
-`at` is the top-left corner of the text's box; `\n` starts a new line. `size` 0–7 picks 10, 12, 14, 16, 20, 24, 32 or 40 points.
+`at` is the top-left corner of the text's box; `\n` starts a new line. `size` 0–7 picks 10, 12, 14, 16, 20, 24, 32 or 40 px.
 
 | `style` | Use it for |
 |---|---|
@@ -165,7 +165,7 @@ Each cap is `none` (default), `arrow` or `bullet`. To point at something, use an
 Keep labels to a few words, and pair one with a counter or arrow rather than covering the target. Only Latin, Greek and Cyrillic characters can be drawn; any other script, such as Korean, is an error at `text`. When the user asks for such words on the image, draw a short English version and say so. In a guide, number the marks with `counter` and explain each number in your reply.
 
 ```json
-{"annotations": [
+{"dpr": 1, "annotations": [
   {"type": "text", "at": [100, 100], "text": "Select Allow"},
   {"type": "text", "at": [100, 200], "text": "Then press Save", "style": "plain", "color": "#2E7CF6"}
 ]}
@@ -186,7 +186,7 @@ Words: none
 ```
 
 ```json
-{"crop": [60, 40, 700, 560], "annotations": [
+{"dpr": 1, "crop": [60, 40, 700, 560], "annotations": [
   {"type": "rect", "id": "previews", "rect": [198, 164, 420, 56], "fill": "outline", "spotlight": true},
   {"type": "rect", "id": "sound", "rect": [198, 262, 420, 64], "fill": "outline", "spotlight": true},
   {"type": "rect", "id": "save", "rect": [472, 422, 136, 68], "fill": "outline", "spotlight": true},
@@ -209,7 +209,7 @@ Words: none
 These coordinates were read off a 400×300 view of the 800×600 screenshot, hence `scaled`.
 
 ```json
-{"coords": {"space": "scaled", "width": 400, "height": 300}, "annotations": [
+{"dpr": 1, "coords": {"space": "scaled", "width": 400, "height": 300}, "annotations": [
   {"type": "rect", "id": "avatar", "rect": [18, 18, 44, 44], "fill": "solid", "color": "#000000"},
   {"type": "blur", "id": "email", "rect": [72, 42, 130, 18], "mode": "erase"},
   {"type": "rect", "id": "status", "rect": [290, 96, 80, 144], "fill": "outline", "spotlight": true}
@@ -227,10 +227,10 @@ Words: "Totals differ" beside the footer total
 ```
 
 ```json
-{"annotations": [
+{"dpr": 1, "annotations": [
   {"type": "oval", "id": "header-total", "around": [598, 228, 100, 28]},
   {"type": "oval", "id": "footer-total", "around": [598, 362, 100, 28]},
-  {"type": "text", "id": "note", "at": [300, 358], "text": "Totals differ"}
+  {"type": "text", "id": "note", "at": [460, 364], "text": "Totals differ"}
 ]}
 ```
 
@@ -245,10 +245,10 @@ Words: "Off hides this" beside the widget
 ```
 
 ```json
-{"annotations": [
+{"dpr": 1, "annotations": [
   {"type": "rect", "id": "toggle", "rect": [50, 192, 298, 56], "fill": "outline"},
   {"type": "rect", "id": "widget", "rect": [492, 192, 256, 216], "fill": "outline"},
   {"type": "arrow", "id": "effect", "style": "line", "from": [352, 220], "to": [488, 260]},
-  {"type": "text", "id": "note", "at": [516, 428], "text": "Off hides this"}
+  {"type": "text", "id": "note", "at": [492, 418], "text": "Off hides this"}
 ]}
 ```
